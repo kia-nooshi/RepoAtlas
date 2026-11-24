@@ -1,0 +1,59 @@
+# RepoAtlas
+
+RepoAtlas is an open-source, local-first developer tool for understanding codebases. It uses static analysis and requires no AI models, embeddings, accounts, or paid APIs.
+
+Import a public GitHub repository to view its file dependencies, cycles, and analysis findings. RepoAtlas pins the default branch commit and saves the analysis locally. The CLI can analyze local TypeScript, JavaScript, Python, C, and Salesforce projects.
+
+## Run locally
+
+Use Node.js 24 LTS (24.22.3 or newer within 24.x) and pnpm 12.23.0. If you use nvm, run `nvm install` and `nvm use` from this directory. See [Node.js releases](https://nodejs.org/en/about/previous-releases) and [pnpm installation](https://pnpm.io/installation).
+
+From the repository root:
+
+```sh
+node --version
+pnpm --version
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open the dashboard at **http://127.0.0.1:5173**. The API listens at **http://127.0.0.1:8787**, and its health endpoint returns:
+
+```sh
+curl http://127.0.0.1:8787/api/health
+```
+
+```json
+{"service": "repoatlas-api", "status": "ok"}
+```
+
+The API applies migrations at startup and stores its database under `data/`. To override defaults, copy `.env.example` to `.env` in the root and edit it before starting the servers. See [development setup](docs/DEVELOPMENT.md) for variables, individual services, and a compiled startup check.
+
+## Analyze a repository
+
+In the dashboard, paste a URL such as `https://github.com/expressjs/express`, choose **Check repository**, and review the default branch and commit. Select **Start analysis** to queue it. Open the result from the progress panel or the **Stored analyses** list. RepoAtlas uses unauthenticated public GitHub requests, which GitHub rate-limits by IP address. [GitHub REST API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+
+For a local checkout, run `pnpm --silent analyze /path/to/repository`.
+
+## Verify
+
+```sh
+pnpm build
+pnpm lint
+pnpm typecheck
+pnpm format:check
+pnpm test
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/.playwright-browsers"
+pnpm exec playwright install chromium --only-shell
+pnpm test:e2e
+```
+
+## Project documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Roadmap and acceptance criteria](docs/ROADMAP.md)
+- [Development workflows](docs/DEVELOPMENT.md)
+- [Implementation handoff](docs/HANDOFF.md)
+- [Repository instructions](AGENTS.md)
+
+Released under the [MIT License](LICENSE).

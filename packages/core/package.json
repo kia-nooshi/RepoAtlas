@@ -1,0 +1,22 @@
+{
+  "name": "@repoatlas/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Repository domain contracts and local analysis orchestration.",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@repoatlas/analyzers": "workspace:*",
+    "@repoatlas/graph": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

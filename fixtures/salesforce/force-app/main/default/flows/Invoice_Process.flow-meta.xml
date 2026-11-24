@@ -1,0 +1,10 @@
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+  <label>Invoice Process</label>
+  <processType>AutoLaunchedFlow</processType>
+  <start><object>acme__Invoice__c</object></start>
+  <subflows><flowName>Notify</flowName></subflows>
+  <actionCalls><actionName>acme__InvoiceService</actionName><actionType>apex</actionType></actionCalls>
+  <actionCalls><actionName>emailSimple</actionName><actionType>emailSimple</actionType></actionCalls>
+  <recordLookups><object>acme__Invoice__c</object></recordLookups>
+  <variables><objectType>Account</objectType></variables>
+</Flow>

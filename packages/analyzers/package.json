@@ -1,0 +1,27 @@
+{
+  "name": "@repoatlas/analyzers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static language and Salesforce parsing and resolution adapters.",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@apexdevtools/apex-parser": "5.3.0",
+    "@repoatlas/graph": "workspace:*",
+    "saxes": "6.0.0",
+    "tree-sitter-c": "0.24.1",
+    "tree-sitter-python": "0.25.0",
+    "typescript": "6.0.3",
+    "web-tree-sitter": "0.27.2"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

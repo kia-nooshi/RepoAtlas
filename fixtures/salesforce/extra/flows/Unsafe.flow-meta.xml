@@ -1,0 +1,2 @@
+<!DOCTYPE Flow [<!ENTITY private SYSTEM "file:///repoatlas-test-only/private.xml">]>
+<Flow><label>&private;</label></Flow>

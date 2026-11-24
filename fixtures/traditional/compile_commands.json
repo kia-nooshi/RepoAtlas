@@ -1,0 +1,4 @@
+[
+  {"directory":".","file":"c/main.c","arguments":["cc","-I","include","-c","c/main.c"]},
+  {"directory":".","file":"c/alternate.c","command":"cc -I\"include\" -c c/alternate.c"}
+]

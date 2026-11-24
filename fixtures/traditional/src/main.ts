@@ -1,0 +1,12 @@
+import {value} from '@lib/value';
+import './widgets.jsx';
+import './esm.mjs';
+import './common.cjs';
+import '@missing/item';
+import './absent';
+export {value};
+export type Value = import('./lib/value').Value;
+const lazy = import('./cycle-a');
+const path = './not-static';
+void import(path);
+void lazy;

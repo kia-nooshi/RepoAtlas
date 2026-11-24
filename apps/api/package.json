@@ -1,0 +1,21 @@
+{
+  "name": "@repoatlas/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Loopback HTTP API for RepoAtlas.",
+  "license": "MIT",
+  "dependencies": {
+    "@repoatlas/database": "workspace:*",
+    "@repoatlas/shared": "workspace:*",
+    "fastify": "5.12.8",
+    "@repoatlas/core": "workspace:*",
+    "@repoatlas/github": "workspace:*",
+    "@repoatlas/worker": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "node --env-file-if-exists=../../.env --conditions=development --watch src/server.ts",
+    "start": "node --env-file-if-exists=../../.env dist/server.js"
+  }
+}

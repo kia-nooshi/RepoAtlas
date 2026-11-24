@@ -1,0 +1,1 @@
+#define CONFIGURED_VALUE 2

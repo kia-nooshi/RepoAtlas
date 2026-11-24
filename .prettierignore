@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.tooling/
+.pnpm-store/
+.playwright-browsers/
+playwright-report/
+test-results/
+coverage/
+data/
+fixtures/
+pnpm-lock.yaml
+packages/database/drizzle/

@@ -1,0 +1,3 @@
+<CustomLabels xmlns="http://soap.sforce.com/2006/04/metadata">
+  <labels><fullName>Invoice_Title</fullName><value>SYNTHETIC_PRIVATE_LABEL_VALUE</value></labels>
+</CustomLabels>

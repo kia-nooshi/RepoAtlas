@@ -1,0 +1,31 @@
+{
+  "name": "repoatlas-vscode",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "Native VS Code entry point for RepoAtlas.",
+  "license": "MIT",
+  "displayName": "RepoAtlas",
+  "publisher": "repoatlas",
+  "engines": {
+    "vscode": "^1.105.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "repoatlas.showStatus",
+        "title": "RepoAtlas: Show Status"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/vscode": "1.105.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  // Inherited paths are resolved inside this fixture.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {"strict": true}
+}
