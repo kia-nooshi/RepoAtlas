@@ -10,6 +10,7 @@ export interface PublicRepositoryRevision {
   name: string;
   url: string;
   defaultBranch: string;
+  branch?: string;
   revision: string;
 }
 
@@ -134,7 +135,17 @@ export interface AnalysisJobQueue {
   getEvents(id: string, after: number): Promise<AnalysisJobEvent[]>;
 }
 
+export interface PublicAnalysisStatus {
+  analysis: StoredAnalysis | null;
+  job: AnalysisJobRecord | null;
+}
+
 export interface AnalysisCatalog {
+  getPublicAnalysis(
+    url: string,
+    version: string,
+    revision?: string,
+  ): Promise<PublicAnalysisStatus>;
   listRepositories(): Promise<LibraryRepository[]>;
   getRepository(id: string): Promise<ImportedRepository | undefined>;
   listAnalyses(repositoryId?: string): Promise<StoredAnalysis[]>;

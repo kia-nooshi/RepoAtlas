@@ -4,13 +4,21 @@ import type {ApiErrorResponse, HealthResponse} from '@repoatlas/shared';
 import Fastify from 'fastify';
 import type {FastifyInstance} from 'fastify';
 
-import {registerImportRoutes, RequestError} from './imports.ts';
+import {registerLocalAccess} from './chrome-access.ts';
+import type {ChromePairing} from './chrome-access.ts';
+import {registerImportRoutes} from './imports.ts';
+import {RequestError} from './request-error.ts';
 import type {ImportServices} from './imports.ts';
 
 export function buildApp({
   logger = false,
   imports,
-}: {logger?: boolean; imports?: ImportServices} = {}): FastifyInstance {
+  pairing,
+}: {
+  logger?: boolean;
+  imports?: ImportServices;
+  pairing?: ChromePairing;
+} = {}): FastifyInstance {
   const app = Fastify({logger, bodyLimit: 8 * 1024});
 
   app.get<{Reply: HealthResponse}>(HEALTH_PATH, async () => ({
@@ -75,6 +83,9 @@ export function buildApp({
     return reply.code(clientError ? statusCode : 500).send(response);
   });
 
-  if (imports) registerImportRoutes(app, imports);
+  if (imports) {
+    registerLocalAccess(app, pairing);
+    registerImportRoutes(app, imports);
+  }
   return app;
 }

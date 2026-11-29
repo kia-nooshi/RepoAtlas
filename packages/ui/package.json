@@ -20,6 +20,21 @@
       "development": "./src/explorer-model.ts",
       "types": "./dist/explorer-model.d.ts",
       "default": "./dist/explorer-model.js"
+    },
+    "./analysis/*": {
+      "development": "./src/analysis/*.tsx",
+      "types": "./dist/analysis/*.d.ts",
+      "default": "./dist/analysis/*.js"
+    },
+    "./presentation": {
+      "development": "./src/presentation.ts",
+      "types": "./dist/presentation.d.ts",
+      "default": "./dist/presentation.js"
+    },
+    "./job-progress": {
+      "development": "./src/JobProgress.tsx",
+      "types": "./dist/JobProgress.d.ts",
+      "default": "./dist/JobProgress.js"
     }
   },
   "peerDependencies": {
@@ -39,6 +54,7 @@
     "tailwind-merge": "3.7.1",
     "@repoatlas/graph": "workspace:*",
     "cytoscape": "3.35.0",
-    "lucide-react": "1.82.0"
+    "lucide-react": "1.82.0",
+    "@repoatlas/shared": "workspace:*"
   }
 }

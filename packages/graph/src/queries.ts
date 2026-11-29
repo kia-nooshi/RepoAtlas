@@ -51,6 +51,30 @@ export class DependencyQueries {
     return this.reachable(fileId, this.reverse);
   }
 
+  dependencyPath(source: string, target: string): string[] {
+    if (!this.forward.has(source) || !this.forward.has(target)) return [];
+    const frontier = [source];
+    const previous = new Map<string, string | null>([[source, null]]);
+    for (let index = 0; index < frontier.length; index++) {
+      const id = frontier[index]!;
+      if (id === target) {
+        const path = [];
+        let step: string | null = target;
+        while (step !== null) {
+          path.push(step);
+          step = previous.get(step) ?? null;
+        }
+        return path.reverse();
+      }
+      for (const next of this.forward.get(id) ?? []) {
+        if (previous.has(next)) continue;
+        previous.set(next, id);
+        frontier.push(next);
+      }
+    }
+    return [];
+  }
+
   stronglyConnectedComponents(): string[][] {
     const visited = new Set<string>();
     const finishOrder: string[] = [];

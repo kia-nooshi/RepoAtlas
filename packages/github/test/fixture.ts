@@ -77,6 +77,8 @@ export function repositoryArchive(): Promise<Buffer> {
   ]);
 }
 
+export const featureRevision = 'f'.repeat(40);
+
 export function fixtureGitHub(
   bytes: Uint8Array,
   options: {
@@ -100,15 +102,36 @@ export function fixtureGitHub(
           private: false,
           visibility: 'public',
           default_branch: 'main',
+          description: 'Synthetic dependency fixture',
+          language: 'TypeScript',
+          stargazers_count: 7,
         });
       }
       if (resource === 'branches/main')
         return Response.json({commit: {sha: revision}});
-      if (resource === 'tarball/' + revision) {
+      if (resource === 'branches' && url.searchParams.get('page') === '1') {
+        return Response.json([
+          {name: 'main', commit: {sha: revision}},
+          {name: 'feature/ref', commit: {sha: featureRevision}},
+        ]);
+      }
+      if (resource === 'branches/feature%2Fref')
+        return Response.json({commit: {sha: featureRevision}});
+      const commit = resource.startsWith('commits/')
+        ? resource.slice('commits/'.length)
+        : '';
+      if (commit.length >= 7 && featureRevision.startsWith(commit))
+        return Response.json({sha: featureRevision});
+      if (commit.length >= 7 && revision.startsWith(commit))
+        return Response.json({sha: revision});
+      const archiveRevision = resource.startsWith('tarball/')
+        ? resource.slice('tarball/'.length)
+        : '';
+      if (archiveRevision === revision || archiveRevision === featureRevision) {
         return new Response(null, {
           status: 302,
           headers: {
-            location: `https://codeload.github.com/demo/${name}/legacy.tar.gz/${revision}`,
+            location: `https://codeload.github.com/demo/${name}/legacy.tar.gz/${archiveRevision}`,
           },
         });
       }

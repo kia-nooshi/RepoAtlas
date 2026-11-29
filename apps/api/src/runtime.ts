@@ -7,6 +7,7 @@ import {createAnalysisWorker} from '@repoatlas/worker';
 import type {RunAnalysis} from '@repoatlas/worker';
 
 import {buildApp} from './app.ts';
+import {chromePairing} from './chrome-access.ts';
 
 interface RuntimeOptions {
   logger?: boolean;
@@ -42,6 +43,7 @@ export async function createRuntime({
   github = new GitHubClient(),
   analyze,
 }: RuntimeOptions = {}) {
+  const pairing = chromePairing(env);
   const port = integerSetting(env, 'REPOATLAS_API_PORT', 8787, 65_535);
   const concurrency = integerSetting(env, 'REPOATLAS_WORKER_CONCURRENCY', 2, 4);
   const scanTimeoutMs = integerSetting(
@@ -97,6 +99,7 @@ export async function createRuntime({
 
   const app = buildApp({
     logger,
+    ...(pairing && {pairing}),
     imports: {github, worker, catalog: storage.catalog, queue: storage.jobs},
   });
   app.addHook('onClose', async () => {

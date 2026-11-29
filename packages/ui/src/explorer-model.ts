@@ -3,6 +3,7 @@ import type {
   AnalysisEdge,
   AnalysisFileNode,
   AnalysisGraph,
+  GraphEntity,
 } from '@repoatlas/graph';
 
 import {languages} from './languages.ts';
@@ -29,6 +30,9 @@ export function createExplorerModel(graph: AnalysisGraph) {
   const outgoing = new Map<string, AnalysisEdge[]>();
   const incoming = new Map<string, AnalysisEdge[]>();
   const modules = new Map<string, string[]>();
+  const declarations = new Map<string, GraphEntity[]>();
+  const ownership = graph.edges.filter((edge) => edge.category === 'ownership');
+  const entities = new Map(graph.entities.map((entity) => [entity.id, entity]));
   const directories = new Map<string, AnalysisFileNode[]>();
   const kinds = new Set<string>();
   const dependencyEdges: AnalysisEdge[] = [];
@@ -49,8 +53,9 @@ export function createExplorerModel(graph: AnalysisGraph) {
   }
 
   for (const entry of graph.entities) {
-    if (entry.kind === 'module' && entry.fileId)
-      append(modules, entry.fileId, entry.name);
+    if (!entry.fileId) continue;
+    if (entry.kind === 'module') append(modules, entry.fileId, entry.name);
+    else append(declarations, entry.fileId, entry);
   }
   for (const file of graph.files)
     append(directories, directory(file.path), file);
@@ -72,6 +77,9 @@ export function createExplorerModel(graph: AnalysisGraph) {
     groups,
     dependencyEdges,
     unresolved,
+    declarations,
+    ownership,
+    entities,
     queries: new DependencyQueries(graph),
     kinds: [...kinds].sort(),
     search(query: string) {

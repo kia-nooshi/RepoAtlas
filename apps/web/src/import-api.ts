@@ -1,4 +1,4 @@
-import type {ApiErrorResponse, JobState} from '@repoatlas/shared';
+import type {ApiErrorResponse} from '@repoatlas/shared';
 
 export async function requestJson<T>(
   path: string,
@@ -26,9 +26,7 @@ export function postJson<T>(path: string, body: object): Promise<T> {
   });
 }
 
-export function terminal(state: JobState): boolean {
-  return state === 'completed' || state === 'failed' || state === 'cancelled';
-}
+export {terminal} from '@repoatlas/shared';
 
 export function describeError(error: unknown): string {
   return error instanceof Error

@@ -1,7 +1,13 @@
-import {JOBS_PATH, REPOSITORIES_PATH, jobPath} from '@repoatlas/shared';
+import {
+  JOBS_PATH,
+  REPOSITORIES_PATH,
+  jobPath,
+  publicAnalysisPath,
+} from '@repoatlas/shared';
 import type {
   AnalysisJobRecord,
   LibraryRepository,
+  PublicAnalysisStatus,
   StartAnalysisResult,
 } from '@repoatlas/shared';
 import {Badge, Button, Card, Input} from '@repoatlas/ui';
@@ -17,9 +23,16 @@ import {
 import {describeError, postJson, requestJson, terminal} from './import-api.ts';
 import {JobProgress, jobLabels} from './JobProgress.tsx';
 import {RepositoryImport} from './RepositoryImport.tsx';
+import type {RepositoryTarget} from './navigation.ts';
 import {dateLabel, number} from './presentation.ts';
 
-export function ImportWorkspace({onOpen}: {onOpen(id: string): void}) {
+export function ImportWorkspace({
+  onOpen,
+  target,
+}: {
+  onOpen(id: string): void;
+  target?: RepositoryTarget;
+}) {
   const [search, setSearch] = useState('');
   const query = useDeferredValue(search);
   const [catalog, setCatalog] = useState<{
@@ -53,6 +66,24 @@ export function ImportWorkspace({onOpen}: {onOpen(id: string): void}) {
       });
     return () => controller.abort();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!target?.revision) return;
+    const controller = new AbortController();
+    void requestJson<PublicAnalysisStatus>(
+      publicAnalysisPath(target.url, target.revision),
+      {signal: controller.signal},
+    )
+      .then(({analysis, job}) => {
+        if (controller.signal.aborted) return;
+        if (analysis) onOpen(analysis.id);
+        else if (job) setJob(job);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setJobError(describeError(error));
+      });
+    return () => controller.abort();
+  }, [onOpen, target]);
 
   const activeId = job && !terminal(job.state) ? job.id : undefined;
   const applyJob = useCallback((update: AnalysisJobRecord) => {
@@ -325,7 +356,7 @@ export function ImportWorkspace({onOpen}: {onOpen(id: string): void}) {
           )}
         </Card>
         <div className="min-w-0 space-y-4">
-          <RepositoryImport onStart={start} />
+          <RepositoryImport onStart={start} {...(target && {target})} />
           {job && (
             <JobProgress
               job={job}

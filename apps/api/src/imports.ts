@@ -7,10 +7,16 @@ import type {
   AnalysisJobQueue,
   PublicRepositoryRevision,
 } from '@repoatlas/core';
-import type {GitHubClient} from '@repoatlas/github';
+import {
+  isGitHubRef,
+  isGitHubRevision,
+  parseGitHubRepositoryUrl,
+} from '@repoatlas/github';
+import type {GitHubClient, GitHubRef} from '@repoatlas/github';
 import {
   ANALYSES_PATH,
   JOBS_PATH,
+  PUBLIC_ANALYSIS_PATH,
   REPOSITORIES_PATH,
   RESOLVE_REPOSITORY_PATH,
 } from '@repoatlas/shared';
@@ -18,22 +24,14 @@ import type {RepositorySelection} from '@repoatlas/shared';
 import type {AnalysisWorker} from '@repoatlas/worker';
 import type {FastifyInstance} from 'fastify';
 
+import {isChromeRequest} from './chrome-access.ts';
+import {RequestError} from './request-error.ts';
+
 export interface ImportServices {
   github: Pick<GitHubClient, 'resolve'>;
   catalog: AnalysisCatalog;
   queue: AnalysisJobQueue;
   worker: Pick<AnalysisWorker, 'wake' | 'cancel'>;
-}
-
-export class RequestError extends Error {
-  readonly code: string;
-  readonly statusCode: number;
-
-  constructor(code: string, message: string, statusCode: number) {
-    super(message);
-    this.code = code;
-    this.statusCode = statusCode;
-  }
 }
 
 function found<T>(value: T | undefined, name: string): T {
@@ -63,32 +61,59 @@ export function registerImportRoutes(
     for (const stream of streams) stream.end();
   });
 
-  app.addHook('onRequest', async ({method, headers}) => {
-    if (
-      !headers.host ||
-      !/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(headers.host)
-    ) {
+  async function publicRepository(repositoryId: string) {
+    const repository = found(
+      await catalog.getRepository(repositoryId),
+      'Repository',
+    );
+    if (repository.sourceKind !== 'github') {
       throw new RequestError(
-        'LOCAL_REQUEST_REQUIRED',
-        'RepoAtlas accepts requests addressed to localhost.',
-        403,
+        'NOT_FOUND',
+        'Public repository analysis was not found.',
+        404,
       );
     }
-    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
-    const origin = headers.origin;
-    if (
-      headers['sec-fetch-site'] === 'cross-site' ||
-      (origin && !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(origin))
-    ) {
-      throw new RequestError(
-        'LOCAL_REQUEST_REQUIRED',
-        'Import requests must come from the local RepoAtlas dashboard.',
-        403,
-      );
-    }
-  });
+    return repository;
+  }
 
-  app.post<{Body: {url: string}}>(
+  async function getAnalysis(id: string, fromExtension: boolean) {
+    const analysis = found(await catalog.getAnalysis(id), 'Analysis');
+    if (fromExtension) await publicRepository(analysis.repositoryId);
+    return analysis;
+  }
+
+  app.get<{Querystring: {url: string; revision?: string}}>(
+    PUBLIC_ANALYSIS_PATH,
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          required: ['url'],
+          additionalProperties: false,
+          properties: {
+            url: {type: 'string', minLength: 1, maxLength: 2048},
+            revision: {type: 'string', minLength: 40, maxLength: 40},
+          },
+        },
+      },
+    },
+    async ({query}) => {
+      const {owner, name} = parseGitHubRepositoryUrl(query.url);
+      if (query.revision !== undefined && !isGitHubRevision(query.revision))
+        throw new RequestError(
+          'INVALID_GITHUB_REF',
+          'Enter a full GitHub commit SHA.',
+          400,
+        );
+      return catalog.getPublicAnalysis(
+        `https://github.com/${owner}/${name}`,
+        ANALYZER_VERSION,
+        query.revision?.toLowerCase(),
+      );
+    },
+  );
+
+  app.post<{Body: {url: string; ref?: GitHubRef}}>(
     RESOLVE_REPOSITORY_PATH,
     {
       schema: {
@@ -98,11 +123,26 @@ export function registerImportRoutes(
           additionalProperties: false,
           properties: {
             url: {type: 'string', minLength: 1, maxLength: 2_048},
+            ref: {
+              type: 'object',
+              required: ['kind', 'value'],
+              additionalProperties: false,
+              properties: {
+                kind: {enum: ['branch', 'commit']},
+                value: {type: 'string', minLength: 1, maxLength: 255},
+              },
+            },
           },
         },
       },
     },
     async ({body}, reply): Promise<RepositorySelection> => {
+      if (body.ref !== undefined && !isGitHubRef(body.ref))
+        throw new RequestError(
+          'INVALID_GITHUB_REF',
+          'Enter a valid branch or commit SHA.',
+          400,
+        );
       const budget = AbortSignal.timeout(15_000);
       const disconnected = new AbortController();
       const abortOnDisconnect = () => {
@@ -114,6 +154,7 @@ export function registerImportRoutes(
         repository = await github.resolve(
           body.url,
           AbortSignal.any([disconnected.signal, budget]),
+          body.ref,
         );
       } catch (error) {
         if (budget.aborted)
@@ -179,8 +220,10 @@ export function registerImportRoutes(
   app.get<{Params: {id: string}}>(
     REPOSITORIES_PATH + '/:id',
     {schema: {params: idSchema}},
-    async ({params}) =>
-      found(await catalog.getRepository(params.id), 'Repository'),
+    async (request) =>
+      isChromeRequest(request)
+        ? publicRepository(request.params.id)
+        : found(await catalog.getRepository(request.params.id), 'Repository'),
   );
   app.get<{Params: {id: string}}>(
     REPOSITORIES_PATH + '/:id/analyses',
@@ -195,19 +238,25 @@ export function registerImportRoutes(
   app.get<{Params: {id: string}}>(
     ANALYSES_PATH + '/:id',
     {schema: {params: idSchema}},
-    async ({params}) => found(await catalog.getAnalysis(params.id), 'Analysis'),
+    (request) => getAnalysis(request.params.id, isChromeRequest(request)),
   );
   app.get<{Params: {id: string}}>(
     ANALYSES_PATH + '/:id/graph',
     {schema: {params: idSchema}},
-    async ({params}) =>
-      found(await catalog.getGraph(params.id), 'Analysis graph'),
+    async (request) => {
+      const {id} = request.params;
+      if (isChromeRequest(request)) await getAnalysis(id, true);
+      return found(await catalog.getGraph(id), 'Analysis graph');
+    },
   );
   app.get<{Params: {id: string}}>(
     ANALYSES_PATH + '/:id/findings',
     {schema: {params: idSchema}},
-    async ({params}) =>
-      found(await catalog.getFindings(params.id), 'Analysis findings'),
+    async (request) => {
+      const {id} = request.params;
+      if (isChromeRequest(request)) await getAnalysis(id, true);
+      return found(await catalog.getFindings(id), 'Analysis findings');
+    },
   );
 
   app.get(JOBS_PATH, () => queue.listJobs());

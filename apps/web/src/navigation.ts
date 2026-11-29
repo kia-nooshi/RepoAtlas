@@ -1,8 +1,42 @@
+import {
+  isGitHubRef,
+  isGitHubRevision,
+  parseGitHubRepositoryUrl,
+} from '@repoatlas/github/client';
+import type {GitHubRef} from '@repoatlas/github/client';
 import {useEffect, useState} from 'react';
 
 export type View = 'overview' | 'architecture' | 'impact' | 'health';
 
+export interface RepositoryTarget {
+  url: string;
+  ref?: GitHubRef;
+  revision?: string;
+}
+
+function repositoryTarget(query: URLSearchParams): RepositoryTarget | null {
+  const value = query.get('repository');
+  if (!value) return null;
+  try {
+    const {owner, name} = parseGitHubRepositoryUrl(value);
+    const url = `https://github.com/${owner}/${name}`;
+    const revision = query.get('revision');
+    if (isGitHubRevision(revision)) {
+      return {
+        url,
+        revision: revision.toLowerCase(),
+        ref: {kind: 'commit', value: revision.toLowerCase()},
+      };
+    }
+    const ref: unknown = {kind: query.get('refKind'), value: query.get('ref')};
+    return isGitHubRef(ref) ? {url, ref} : {url};
+  } catch {
+    return null;
+  }
+}
+
 export interface DashboardRoute {
+  target?: RepositoryTarget | null;
   analysis: string | null;
   view: View;
   file: string | null;
@@ -20,6 +54,7 @@ function readRoute(): DashboardRoute {
   const cycle = query.get('cycle');
   return {
     analysis: query.get('analysis'),
+    target: repositoryTarget(query),
     view:
       view === 'architecture' || view === 'impact' || view === 'health'
         ? view
@@ -42,6 +77,10 @@ export function useDashboardRoute(): [DashboardRoute, Navigate] {
     const url = new URL(window.location.href);
     for (const key of ['analysis', 'view', 'file', 'cycle'] as const)
       url.searchParams.delete(key);
+    if (next.analysis || updates.target === null) {
+      for (const key of ['repository', 'revision', 'ref', 'refKind'])
+        url.searchParams.delete(key);
+    }
     if (next.analysis) {
       url.searchParams.set('analysis', next.analysis);
       if (next.view !== 'overview') url.searchParams.set('view', next.view);

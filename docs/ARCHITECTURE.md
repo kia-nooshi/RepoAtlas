@@ -2,19 +2,20 @@
 
 ## Workspaces
 
-| Workspace            | Role                                    | Current implementation                                                                             |
-| -------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `apps/web`           | React and Vite dashboard                | Repository library, overview, focused Cytoscape explorer, file inspector, change impact and health |
-| `apps/api`           | Fastify HTTP surface                    | Repository resolution, job commands and SSE, analysis catalog and health                           |
-| `apps/worker`        | Background analysis host                | Bounded job processing, lease recovery, cancellable analysis threads                               |
-| `apps/vscode`        | Native VS Code extension                | Local workspace analysis, native sidebar, interactive graph and source navigation                  |
-| `packages/core`      | Domain ports and analysis orchestration | Bounded discovery, analysis pipeline, development CLI                                              |
-| `packages/analyzers` | Static parsing and resolution adapters  | JS/TS, Python, C, Apex, Salesforce XML and project classification                                  |
-| `packages/graph`     | Shared dependency graph                 | File and entity model, queries, strongly connected components, JSON serialization                  |
-| `packages/database`  | Local persistence                       | SQLite migrations, durable job events, snapshots and normalized graph tables                       |
-| `packages/shared`    | HTTP contracts                          | Health route, payload, and runtime validation                                                      |
-| `packages/ui`        | Reusable React components               | Accessible primitives, explorer model and Cytoscape renderer                                       |
-| `packages/github`    | Public GitHub import                    | Strict URL validation, commit resolution and bounded extraction                                    |
+| Workspace               | Role                                    | Current implementation                                                                             |
+| ----------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `apps/web`              | React and Vite dashboard                | Repository library, overview, focused Cytoscape explorer, file inspector, change impact and health |
+| `apps/api`              | Fastify HTTP surface                    | Repository resolution, job commands and SSE, analysis catalog and health                           |
+| `apps/worker`           | Background analysis host                | Bounded job processing, lease recovery, cancellable analysis threads                               |
+| `apps/vscode`           | Native VS Code extension                | Local workspace analysis, native sidebar, interactive graph and source navigation                  |
+| `apps/chrome-extension` | Chrome extension for public GitHub      | Repository context, anonymous metadata, paired local scans and shared analysis views               |
+| `packages/core`         | Domain ports and analysis orchestration | Bounded discovery, analysis pipeline, development CLI                                              |
+| `packages/analyzers`    | Static parsing and resolution adapters  | JS/TS, Python, C, Apex, Salesforce XML and project classification                                  |
+| `packages/graph`        | Shared dependency graph                 | File and entity model, queries, strongly connected components, JSON serialization                  |
+| `packages/database`     | Local persistence                       | SQLite migrations, durable job events, snapshots and normalized graph tables                       |
+| `packages/shared`       | HTTP contracts                          | Health route, payload, and runtime validation                                                      |
+| `packages/ui`           | Reusable React components               | Accessible primitives, explorer model and Cytoscape renderer                                       |
+| `packages/github`       | Public GitHub import                    | Strict URL validation, commit resolution and bounded extraction                                    |
 
 Vite forwards `/api` traffic to Fastify on loopback. The API migrates SQLite before accepting connections and closes it on shutdown. The dashboard opens persisted analysis graphs. The development CLI continues to analyze local directories directly.
 
@@ -22,7 +23,7 @@ The asynchronous `AnalysisStore` port uses plain domain records. SQLite fulfills
 
 ## Public GitHub import pipeline
 
-1. The dashboard checks a public GitHub repository URL. The API validates owner and repository names, reads public metadata and the default branch head, and returns the exact commit SHA with a temporary selection ID. Selections expire after ten minutes or on API restart.
+1. The dashboard checks a public GitHub repository URL. The API validates owner and repository names, reads public metadata and resolves the default branch, an explicit branch, or a commit, and returns the exact commit SHA with a temporary selection ID. Selections expire after ten minutes or on API restart.
 2. Starting an analysis persists the repository, selected commit, analyzer version, and queued job in SQLite. A completed snapshot or pending job for the same repository, SHA, and analyzer version is reused.
 3. The worker claims jobs with a lease and fetches a TAR archive pinned to the selected SHA. Requests use `api.github.com` and accept one validated redirect to the matching repository and SHA on `codeload.github.com`. GitHub rate-limit responses include a retry delay.
 4. Extraction uses a fresh private directory next to the database. A streaming reader bounds compressed bytes, decompressed bytes, file counts, and paths. It rejects links, special files, traversal, duplicate entries, and case or Unicode path collisions. Imported files have no executable permissions.
@@ -33,19 +34,20 @@ The API runs the local supervisor and worker threads in one process. The worker 
 
 ### API
 
-| Method and path                                                    | Purpose                                                                             |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `POST /api/repositories/resolve`                                   | Accepts `{url}` and returns public metadata, the selected SHA, and `selectionId`    |
-| `POST /api/analyses`                                               | Accepts `{selectionId}` and returns a queued or reused job                          |
-| `GET /api/repositories` and `GET /api/repositories/:id`            | List repositories with latest job and snapshot summaries, or open a specific record |
-| `GET /api/repositories/:id/analyses` and `GET /api/analyses`       | List stored analyses                                                                |
-| `GET /api/analyses/:id`                                            | Read commit metadata, dependency and language counts, duration and a cycle preview  |
-| `GET /api/analyses/:id/graph` and `GET /api/analyses/:id/findings` | Read normalized graph data, cycles, and diagnostics                                 |
-| `GET /api/jobs` and `GET /api/jobs/:id`                            | Read recent jobs or current job state                                               |
-| `GET /api/jobs/:id/events`                                         | Stream recorded job updates with Server-Sent Events and replay from `Last-Event-ID` |
-| `POST /api/jobs/:id/cancel`                                        | Cancel a queued or running job                                                      |
+| Method and path                                                    | Purpose                                                                                |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `POST /api/repositories/resolve`                                   | Accepts `{url, ref?}` and returns public metadata, the selected SHA, and `selectionId` |
+| `POST /api/analyses`                                               | Accepts `{selectionId}` and returns a queued or reused job                             |
+| `GET /api/repositories/github-analysis`                            | Reads stored status and snapshot for a public GitHub URL and optional exact `revision` |
+| `GET /api/repositories` and `GET /api/repositories/:id`            | List repositories with latest job and snapshot summaries, or open a specific record    |
+| `GET /api/repositories/:id/analyses` and `GET /api/analyses`       | List stored analyses                                                                   |
+| `GET /api/analyses/:id`                                            | Read commit metadata, dependency and language counts, duration and a cycle preview     |
+| `GET /api/analyses/:id/graph` and `GET /api/analyses/:id/findings` | Read normalized graph data, cycles, and diagnostics                                    |
+| `GET /api/jobs` and `GET /api/jobs/:id`                            | Read recent jobs or current job state                                                  |
+| `GET /api/jobs/:id/events`                                         | Stream recorded job updates with Server-Sent Events and replay from `Last-Event-ID`    |
+| `POST /api/jobs/:id/cancel`                                        | Cancel a queued or running job                                                         |
 
-List endpoints return up to 100 records. State updates and history are persisted. Inspection selections and transient rate-limit backoff live in the API process. The import API accepts loopback hosts and guards browser mutations against cross-site requests. GitHub authentication is outside this milestone.
+List endpoints return up to 100 records. State updates and history are persisted. Inspection selections and transient rate-limit backoff live in the API process. The import API accepts loopback hosts and guards browser mutations against cross-site requests. GitHub requests use anonymous public access.
 
 [GitHub repository archives](https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-tar) · [GitHub branch API](https://docs.github.com/en/rest/branches/branches#get-a-branch) · [GitHub rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) · [Node worker threads](https://nodejs.org/docs/latest-v24.x/api/worker_threads.html)
 
@@ -56,6 +58,16 @@ The repository library uses the latest job and latest completed snapshot for eac
 Graph and findings requests are deferred until a view needs them. The client builds adjacency, search and directory indexes once per loaded snapshot. The default Cytoscape scene shows up to 24 collapsed directory groups. Expanding groups and increasing the node budget progressively adds files. The explorer and impact views cap the canvas at 180 nodes and 420 links. Search, findings and the file inspector still address the full snapshot. Focus mode shows one to three graph hops and the cycle view shows a recorded strongly connected component. The change-impact view follows all reverse file dependencies, grouping direct and indirect dependents before laying out the capped graph.
 
 A source link uses the recorded file path, commit SHA, and, when available, the line from the analysis edge. The importer’s temporary checkout can be removed after analysis because the inspector reads persisted evidence. Browser history and query parameters preserve the active snapshot, view, file, and cycle. The regular dashboard displays imported analyses from SQLite. Browser and component tests use identified synthetic fixture repositories.
+
+## Chrome extension
+
+The Manifest V3 popup and side panel derive repository context from the active GitHub tab. The URL parser recognizes repository roots, branch listings, commit history, commit pages and `tree` and `blob` paths. For slash-containing branch names, the parser uses the longest known branch prefix. The branch picker can discover additional names. The page control responds to GitHub navigation and sends validated interaction messages to the service worker. It skips pages that explicitly identify themselves as private. Anonymous API access confirms public availability before the popup or panel enables analysis. [Chrome Side Panel API](https://developer.chrome.com/docs/extensions/reference/api/sidePanel)
+
+Metadata and paginated branch discovery work directly in the extension. The GitHub client omits credentials, validates public visibility, and bounds and validates metadata responses. Chrome performs scans through the paired loopback API. The existing job queue, archive extractor, Node worker threads, parser assets and SQLite remain the execution and persistence boundary. Closing an extension view or suspending the service worker leaves the backend job running. Open views poll targeted job state and fetch overview, graph and findings data as needed. The Chrome content script and service worker carry no source or graph payloads. [Manifest V3 service worker lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle)
+
+The API accepts the configured `chrome-extension://` origin and requires its pairing key in a request header. Explicit CORS preflights allow the configured origin and supported headers and methods. Extension routes are scoped to public GitHub import, job and snapshot data. The API stays bound to loopback and checks the Host header. Loopback requests use standard CORS from extension pages so the browser supplies the extension origin. The manifest grants host access only to GitHub and its public API. The extension CSP restricts executable code to bundled files and connections to GitHub's API and IPv4 loopback. [Chrome cross-origin requests](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests) · [Chrome extension CSP](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy)
+
+The side panel and dashboard share the graph renderer, explorer, file inspector, impact and health panels, and job progress UI. Source links pin the snapshot commit. **Open Full Dashboard** passes a public repository URL and selected ref or exact SHA. The dashboard opens an existing snapshot for an exact match, or prefills the public import form for that selection. The Chrome profile stores connection settings and one public repository metadata entry for up to a minute in session storage. The settings page clears the extension metadata cache. SQLite remains the source of truth for saved analyses.
 
 ## Native VS Code extension
 

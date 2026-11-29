@@ -1,0 +1,23 @@
+#repoatlas-public-control {
+  position: fixed;
+  z-index: 250;
+  right: 1rem;
+  bottom: 1rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--borderColor-default, #57606a);
+  border-radius: 6px;
+  background: var(--bgColor-muted, #f6f8fa);
+  color: var(--fgColor-default, #24292f);
+  font:
+    600 12px/1.5 system-ui,
+    sans-serif;
+  box-shadow: 0 2px 6px #0002;
+  cursor: pointer;
+}
+#repoatlas-public-control:hover {
+  background: var(--control-bgColor-hover, #d8dee4);
+}
+#repoatlas-public-control:focus-visible {
+  outline: 2px solid var(--focus-outlineColor, #0969da);
+  outline-offset: 2px;
+}

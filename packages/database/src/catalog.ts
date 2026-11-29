@@ -85,7 +85,7 @@ export function writeCompletedAnalysis(
       id,
       repositoryId: job.repositoryId,
       revision: job.source.revision,
-      branch: job.source.defaultBranch,
+      branch: job.source.branch ?? job.source.defaultBranch,
       analyzerVersion: job.analyzerVersion,
       metrics,
       cycles,
@@ -193,6 +193,55 @@ export function createCatalog(db: SqliteSession): AnalysisCatalog {
   }
 
   return {
+    async getPublicAnalysis(url, version, revision) {
+      const repository = db
+        .select({id: repositories.id})
+        .from(repositories)
+        .where(
+          and(
+            eq(repositories.sourceKind, 'github'),
+            sql`lower(${repositories.sourceLocation}) = ${url.toLowerCase()}`,
+          ),
+        )
+        .get();
+      if (!repository) return {analysis: null, job: null};
+      const analysis = db
+        .select()
+        .from(analysisSnapshots)
+        .where(
+          and(
+            eq(analysisSnapshots.repositoryId, repository.id),
+            eq(analysisSnapshots.analyzerVersion, version),
+            revision ? eq(analysisSnapshots.revision, revision) : undefined,
+          ),
+        )
+        .orderBy(desc(analysisSnapshots.createdAt), asc(analysisSnapshots.id))
+        .get();
+      const job = db
+        .select({
+          id: analysisJobs.id,
+          repositoryId: analysisJobs.repositoryId,
+          source: analysisJobs.source,
+          analyzerVersion: analysisJobs.analyzerVersion,
+          state: analysisJobs.state,
+          attempts: analysisJobs.attempts,
+          snapshotId: analysisJobs.snapshotId,
+          error: analysisJobs.error,
+          createdAt: analysisJobs.createdAt,
+          updatedAt: analysisJobs.updatedAt,
+        })
+        .from(analysisJobs)
+        .where(
+          and(
+            eq(analysisJobs.repositoryId, repository.id),
+            eq(analysisJobs.analyzerVersion, version),
+            revision ? eq(analysisJobs.revision, revision) : undefined,
+          ),
+        )
+        .orderBy(desc(analysisJobs.createdAt), asc(analysisJobs.id))
+        .get();
+      return {analysis: snapshotView(analysis) ?? null, job: job ?? null};
+    },
     async listRepositories() {
       return db
         .select({

@@ -64,7 +64,9 @@ test('imports a pinned repository and explores its persisted architecture', asyn
       .getByRole('button', {name: 'src/index.ts'}),
   ).toBeVisible();
   await expect(
-    inspector.getByRole('link', {name: /View source at src\/helper.ts:/}),
+    inspector
+      .getByRole('region', {name: 'Direct imports'})
+      .getByRole('link', {name: /View source at src\/helper.ts:/}),
   ).toHaveAttribute('href', /blob\/.*\/src\/helper.ts#L1/);
   await inspector.getByRole('button', {name: 'Analyze impact'}).click();
   await expect(
@@ -100,6 +102,16 @@ test('imports a pinned repository and explores its persisted architecture', asyn
   ).toBeVisible();
   await page.getByText('Analysis history', {exact: true}).click();
   await expect(page.getByText('Current snapshot', {exact: true})).toBeVisible();
+  const handoff = new URLSearchParams({
+    repository: 'https://github.com/demo/repo',
+    revision: 'a1'.repeat(20),
+  });
+  await page.goto('/?' + handoff);
+  await expect(page.getByRole('heading', {name: 'demo/repo'})).toBeVisible();
+  await expect(
+    page.getByRole('heading', {name: 'Language distribution'}),
+  ).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('analysis')).toBeTruthy();
   await page.setViewportSize({width: 390, height: 844});
   await expect(page.getByRole('heading', {name: 'demo/repo'})).toBeVisible();
   expect(

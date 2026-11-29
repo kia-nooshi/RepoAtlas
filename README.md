@@ -35,6 +35,10 @@ In the dashboard, paste a URL such as `https://github.com/expressjs/express`, ch
 
 For a local checkout, run `pnpm --silent analyze /path/to/repository` or use the RepoAtlas VS Code extension.
 
+### Use in Chrome
+
+Build the unpacked extension with `pnpm --filter @repoatlas/chrome-extension build`. Load `apps/chrome-extension/dist` from `chrome://extensions` and open a public GitHub repository. The popup can read public metadata and list branches directly. Pair the extension to the local API to run a scan and explore its results in the Chrome side panel. [Chrome setup and testing](docs/DEVELOPMENT.md#chrome-extension)
+
 ### Use in VS Code
 
 Run `pnpm --filter repoatlas-vscode build` and launch **Run RepoAtlas Extension** from VS Code’s Run and Debug panel. In the Extension Development Host, open a local repository, select the **RepoAtlas** activity bar icon, and click **Analyze workspace**. Use **Open architecture graph** to explore dependencies and jump to source. [Extension development and testing](docs/DEVELOPMENT.md#vs-code-extension)

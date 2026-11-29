@@ -90,6 +90,45 @@ The desktop and Node-based remote extension hosts run the analysis locally to th
 
 Run `pnpm test:extension` to build the extension and launch its integration suite in an isolated official VS Code profile. The runner downloads VS Code 1.105.1 on its first run and caches it under `.vscode-test/`. A graphical desktop is required on macOS and Windows. On headless Linux, run the command under Xvfb. Set `REPOATLAS_VSCODE_EXECUTABLE` to the executable of an existing desktop VS Code build to skip the download. [VS Code extension testing](https://code.visualstudio.com/api/working-with-extensions/testing-extension)
 
+## Chrome extension
+
+Use desktop Google Chrome 116 or later. Install dependencies and build the unpacked extension from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @repoatlas/chrome-extension build
+pnpm --filter @repoatlas/chrome-extension validate
+```
+
+1. Open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**. Select `apps/chrome-extension/dist`.
+2. Open a public GitHub repository and click the RepoAtlas toolbar icon. The popup verifies public access, shows the metadata and selection, and can browse branches before pairing.
+3. Open **Settings** in the extension. Copy the Chrome extension ID displayed there. Generate a pairing key with the command below and place the ID and key in your ignored root `.env`.
+4. Start or restart `pnpm dev`. In extension settings, enter the same local pairing key and choose **Save settings**. Allow Chrome loopback access if your browser prompts for it. The defaults use port `8787` for the API and `5173` for the dashboard.
+5. Return to GitHub, choose a branch or enter a 7–40 character hexadecimal commit SHA and select **Analyze Repository**. Open the side panel from the popup, from the RepoAtlas page button, or from Chrome’s side panel menu. The side panel shows progress, cancellation and saved analysis views.
+
+```sh
+openssl rand -hex 32
+```
+
+```dotenv
+REPOATLAS_CHROME_EXTENSION_ID=<ID displayed in extension settings>
+REPOATLAS_CHROME_PAIRING_KEY=<generated 64-character hexadecimal key>
+```
+
+Use IPv4 loopback HTTP origins in extension settings. The API starts with extension access disabled when both pairing variables are empty. If you reload the unpacked extension from a different directory and Chrome changes its ID, update the configuration and restart the API. The dashboard button opens the configured optional web UI. The API and worker alone are sufficient for analysis. On Linux, run inside a desktop Chrome session for interactive testing.
+
+The manifest uses `storage` for settings and a session metadata cache, and `sidePanel` for the browser panel. GitHub page access is limited to `github.com`, anonymous metadata calls go to `api.github.com`, and the loopback connection uses origin-checked CORS without a manifest host grant. Public API quota is shared by IP and GitHub can add secondary limits. The UI displays the retry delay when GitHub reports one. The initial branch list is demand-loaded and paginated. If a branch with slashes is not yet listed, enter its exact name or browse to it. Scan limits are the local API settings above. Refresh the unpacked extension from `chrome://extensions` after rebuilding. [GitHub REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+
+Run the packaged extension browser test with full Playwright Chromium.
+
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/.playwright-browsers"
+pnpm exec playwright install chromium
+pnpm test:chrome
+```
+
+The test uses an isolated profile, mocked GitHub requests, a synthetic source archive and a temporary loopback API. [Playwright extension testing](https://playwright.dev/docs/chrome-extensions)
+
 ## Dependency references
 
 Direct versions were checked against the official npm registry, engines, peers, and package documentation. TypeScript stays on the 6.0 line to match the typescript-eslint compatibility range. See [TypeScript 6.0](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html), [typescript-eslint support](https://typescript-eslint.io/users/dependency-versions/), and [ESLint release support](https://eslint.org/version-support/).

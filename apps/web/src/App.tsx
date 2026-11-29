@@ -61,7 +61,7 @@ export function App() {
 
   const {tone, label} = healthLabels[health];
   const activeView = views.find(({id}) => id === route.view);
-  const library = () => navigate({analysis: null});
+  const library = () => navigate({analysis: null, target: null});
   return (
     <div className="dashboard">
       <a className="skip-link" href="#main-content">
@@ -173,6 +173,8 @@ export function App() {
             />
           ) : (
             <ImportWorkspace
+              key={(route.target?.url ?? '') + (route.target?.ref?.value ?? '')}
+              {...(route.target && {target: route.target})}
               onOpen={(analysis) =>
                 navigate({analysis, view: 'overview', file: null, cycle: null})
               }

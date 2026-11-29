@@ -22,7 +22,8 @@
     "test:e2e": "playwright test",
     "db:generate": "pnpm --filter @repoatlas/database run db:generate",
     "db:migrate": "pnpm --filter @repoatlas/database run db:migrate",
-    "test:extension": "pnpm --filter repoatlas-vscode build && pnpm --filter repoatlas-vscode test:extension"
+    "test:extension": "pnpm --filter repoatlas-vscode build && pnpm --filter repoatlas-vscode test:extension",
+    "test:chrome": "pnpm --filter @repoatlas/chrome-extension build && pnpm --filter @repoatlas/chrome-extension validate && playwright test -c playwright.chrome.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

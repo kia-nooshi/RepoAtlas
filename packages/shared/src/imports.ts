@@ -1,4 +1,4 @@
-import type {PublicRepositoryRevision} from '@repoatlas/core';
+import type {JobState, PublicRepositoryRevision} from '@repoatlas/core';
 
 export type {
   AnalysisFindings,
@@ -6,6 +6,7 @@ export type {
   AnalysisJobRecord,
   ImportedRepository,
   LibraryRepository,
+  PublicAnalysisStatus,
   JobState,
   StartAnalysisResult,
   StoredAnalysis,
@@ -27,4 +28,21 @@ export function analysisPath(id: string): string {
 
 export function jobPath(id: string): string {
   return JOBS_PATH + '/' + encodeURIComponent(id);
+}
+
+export const PUBLIC_ANALYSIS_PATH = '/api/repositories/github-analysis';
+export const CHROME_CONNECTION_PATH = '/api/chrome/connection';
+export const CHROME_PAIRING_HEADER = 'x-repoatlas-pairing-key';
+
+export function publicAnalysisPath(url: string, revision?: string) {
+  return (
+    PUBLIC_ANALYSIS_PATH +
+    '?url=' +
+    encodeURIComponent(url) +
+    (revision ? '&revision=' + encodeURIComponent(revision) : '')
+  );
+}
+
+export function terminal(state: JobState): boolean {
+  return state === 'completed' || state === 'failed' || state === 'cancelled';
 }

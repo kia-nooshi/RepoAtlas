@@ -10,6 +10,64 @@ const namePattern = /^[a-z0-9_.-]{1,100}$/i;
 const shaPattern = /^[a-f0-9]{40}$/i;
 const metadataLimit = 512 * 1024;
 
+export interface GitHubRef {
+  kind: 'branch' | 'commit';
+  value: string;
+}
+
+export interface GitHubMetadata extends Omit<
+  PublicRepositoryRevision,
+  'revision' | 'branch'
+> {
+  description: string | null;
+  language: string | null;
+  archived: boolean;
+  stars: number | null;
+}
+
+export interface GitHubBranchPage {
+  branches: {name: string; revision: string}[];
+  hasMore: boolean;
+}
+
+export function isGitHubRevision(value: unknown): value is string {
+  return typeof value === 'string' && shaPattern.test(value);
+}
+
+function validBranch(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 255 &&
+    !/[~^:?*[\\\s\p{Cc}]/u.test(value) &&
+    !value.includes('..') &&
+    !value.includes('@{') &&
+    value !== '@' &&
+    value
+      .split('/')
+      .every(
+        (part) =>
+          part &&
+          !part.startsWith('.') &&
+          !part.endsWith('.') &&
+          !part.endsWith('.lock'),
+      )
+  );
+}
+
+export function isGitHubRef(value: unknown): value is GitHubRef {
+  const ref = record(value);
+  return Boolean(
+    ref &&
+    Object.keys(ref).length === 2 &&
+    (ref.kind === 'branch'
+      ? validBranch(ref.value)
+      : ref.kind === 'commit' &&
+        typeof ref.value === 'string' &&
+        /^[a-f0-9]{7,40}$/i.test(ref.value)),
+  );
+}
+
 export class GitHubImportError extends Error {
   readonly code: string;
   readonly statusCode: number;
@@ -28,7 +86,7 @@ export class GitHubImportError extends Error {
   }
 }
 
-function validReference(owner: string, name: string): boolean {
+export function validGitHubRepository(owner: string, name: string): boolean {
   return (
     ownerPattern.test(owner) &&
     namePattern.test(name) &&
@@ -45,7 +103,7 @@ export function parseGitHubRepositoryUrl(
   );
   const owner = match?.[1] ?? '';
   const name = (match?.[2] ?? '').replace(/\.git$/i, '');
-  if (!validReference(owner, name)) {
+  if (!validGitHubRepository(owner, name)) {
     throw new GitHubImportError(
       'INVALID_GITHUB_URL',
       'Enter a repository URL like https://github.com/owner/repository.',
@@ -104,7 +162,13 @@ async function readMetadata(response: Response): Promise<unknown> {
       if (bytes > metadataLimit) throw metadataError();
       chunks.push(value);
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const data = new Uint8Array(bytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      data.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return JSON.parse(new TextDecoder().decode(data));
   } catch {
     throw metadataError();
   } finally {
@@ -121,14 +185,14 @@ export class GitHubClient {
   private limitedUntil = 0;
   private readonly fetcher: typeof fetch;
 
-  constructor(fetcher: typeof fetch = fetch) {
+  constructor(fetcher: typeof fetch = globalThis.fetch.bind(globalThis)) {
     this.fetcher = fetcher;
   }
 
-  async resolve(
+  async getMetadata(
     input: string,
     signal = AbortSignal.timeout(15_000),
-  ): Promise<PublicRepositoryRevision> {
+  ): Promise<GitHubMetadata> {
     const {owner, name} = parseGitHubRepositoryUrl(input);
     const response = await this.request(
       `${apiOrigin}/repos/${owner}/${name}`,
@@ -161,23 +225,9 @@ export class GitHubClient {
       canonical.length !== 2 ||
       !canonicalOwner ||
       !canonicalName ||
-      !validReference(canonicalOwner, canonicalName) ||
-      typeof defaultBranch !== 'string' ||
-      !defaultBranch ||
-      defaultBranch.length > 255 ||
-      defaultBranch === '.' ||
-      defaultBranch === '..' ||
-      /\p{Cc}/u.test(defaultBranch)
+      !validGitHubRepository(canonicalOwner, canonicalName) ||
+      !validBranch(defaultBranch)
     )
-      throw metadataError();
-
-    const branch = await this.request(
-      `${apiOrigin}/repos/${canonicalOwner}/${canonicalName}/branches/${encodeURIComponent(defaultBranch)}`,
-      signal,
-      'branch',
-    );
-    const revision = record(record(await readMetadata(branch))?.commit)?.sha;
-    if (typeof revision !== 'string' || !shaPattern.test(revision))
       throw metadataError();
 
     return {
@@ -186,7 +236,100 @@ export class GitHubClient {
       name: canonicalName,
       url: `https://github.com/${canonicalOwner}/${canonicalName}`,
       defaultBranch,
+      description:
+        typeof metadata.description === 'string'
+          ? metadata.description.slice(0, 512)
+          : null,
+      language:
+        typeof metadata.language === 'string'
+          ? metadata.language.slice(0, 64)
+          : null,
+      archived: metadata.archived === true,
+      stars:
+        typeof metadata.stargazers_count === 'number' &&
+        Number.isSafeInteger(metadata.stargazers_count) &&
+        metadata.stargazers_count >= 0
+          ? metadata.stargazers_count
+          : null,
+    };
+  }
+
+  async listBranches(
+    repository: GitHubMetadata,
+    page = 1,
+    signal = AbortSignal.timeout(15_000),
+  ): Promise<GitHubBranchPage> {
+    const {owner, name} = repository;
+    if (
+      !validGitHubRepository(owner, name) ||
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      page > 100
+    ) {
+      throw new GitHubImportError(
+        'INVALID_BRANCH_PAGE',
+        'Invalid branch page.',
+        400,
+      );
+    }
+    const response = await this.request(
+      `${apiOrigin}/repos/${owner}/${name}/branches?per_page=50&page=${page}`,
+      signal,
+      'repository',
+    );
+    const entries = await readMetadata(response);
+    if (!Array.isArray(entries) || entries.length > 50) throw metadataError();
+    return {
+      branches: entries.map((value: unknown) => {
+        const entry = record(value);
+        const revision = record(entry?.commit)?.sha;
+        if (!validBranch(entry?.name) || !isGitHubRevision(revision))
+          throw metadataError();
+        return {name: entry.name, revision: revision.toLowerCase()};
+      }),
+      hasMore: entries.length === 50 && page < 100,
+    };
+  }
+
+  async resolve(
+    input: string,
+    signal = AbortSignal.timeout(15_000),
+    ref?: GitHubRef,
+  ): Promise<PublicRepositoryRevision> {
+    if (ref !== undefined && !isGitHubRef(ref)) {
+      throw new GitHubImportError(
+        'INVALID_GITHUB_REF',
+        'Enter a branch name or a commit SHA of 7 to 40 hexadecimal characters.',
+        400,
+      );
+    }
+    const {owner, name, externalId, url, defaultBranch} =
+      await this.getMetadata(input, signal);
+    const branch = ref?.kind === 'branch' ? ref.value : defaultBranch;
+    const resource = ref?.kind === 'commit' ? 'commits' : 'branches';
+    const response = await this.request(
+      `${apiOrigin}/repos/${owner}/${name}/${resource}/${encodeURIComponent(ref?.value ?? branch)}`,
+      signal,
+      ref?.kind === 'commit' ? 'commit' : 'branch',
+    );
+    const metadata = record(await readMetadata(response));
+    const revision =
+      ref?.kind === 'commit' ? metadata?.sha : record(metadata?.commit)?.sha;
+    if (
+      !isGitHubRevision(revision) ||
+      (ref?.kind === 'commit' &&
+        !revision.toLowerCase().startsWith(ref.value.toLowerCase()))
+    )
+      throw metadataError();
+    return {
+      externalId,
+      owner,
+      name,
+      url,
+      defaultBranch,
       revision: revision.toLowerCase(),
+      ...(ref?.kind === 'branch' && {branch}),
+      ...(ref?.kind === 'commit' && {branch: 'Detached commit'}),
     };
   }
 
@@ -195,7 +338,7 @@ export class GitHubClient {
     signal: AbortSignal,
   ): Promise<Response> {
     const {owner, name, revision} = source;
-    if (!validReference(owner, name) || !shaPattern.test(revision))
+    if (!validGitHubRepository(owner, name) || !shaPattern.test(revision))
       throw metadataError();
 
     const response = await this.request(
@@ -242,7 +385,7 @@ export class GitHubClient {
   private async request(
     url: string,
     signal: AbortSignal,
-    kind: 'repository' | 'branch' | 'archive',
+    kind: 'repository' | 'branch' | 'commit' | 'archive',
     allowArchiveRedirect = false,
   ): Promise<Response> {
     const seconds = Math.ceil((this.limitedUntil - Date.now()) / 1_000);
@@ -253,6 +396,7 @@ export class GitHubClient {
       response = await this.fetcher(url, {
         signal,
         redirect: 'manual',
+        credentials: 'omit',
         headers: {
           accept: 'application/vnd.github+json',
           'x-github-api-version': version,
@@ -293,11 +437,21 @@ export class GitHubClient {
       this.limitedUntil = Date.now() + delay * 1_000;
       throw this.rateLimit(delay);
     }
-    if (status === 404 || status === 409) {
+    if (
+      status === 404 ||
+      status === 409 ||
+      (kind === 'commit' && status === 422)
+    ) {
       if (kind === 'repository')
         throw new GitHubImportError(
           'GITHUB_NOT_FOUND',
           'GitHub could not find a public repository at this URL.',
+          404,
+        );
+      if (kind === 'commit')
+        throw new GitHubImportError(
+          'GITHUB_COMMIT_NOT_FOUND',
+          'GitHub could not find this commit in the public repository.',
           404,
         );
       if (kind === 'branch')

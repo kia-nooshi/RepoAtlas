@@ -1,0 +1,64 @@
+@import 'tailwindcss' source(none);
+@import '../../../packages/ui/src/analysis.css';
+@source './';
+@source '../../../packages/ui/src';
+
+.shell {
+  display: grid;
+  gap: 1rem;
+  padding: 0.95rem;
+  min-width: 0;
+}
+body[data-page='popup'] {
+  width: 365px;
+}
+body[data-page='options'] .shell {
+  max-width: 42rem;
+  margin: 1.5rem auto;
+}
+.extension-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 0.75rem;
+}
+.extension-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 700;
+}
+.extension-brand svg {
+  color: var(--color-primary);
+}
+.extension-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.extension-nav button[aria-current='page'] {
+  color: var(--color-primary);
+  background: #292341;
+}
+.extension-label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+}
+.extension-label select {
+  min-height: 2.15rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.375rem;
+  background: var(--color-surface);
+  padding: 0 0.55rem;
+}
+.extension-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.extension-options .extension-label {
+  font-weight: 600;
+}
