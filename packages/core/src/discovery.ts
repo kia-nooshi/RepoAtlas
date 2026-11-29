@@ -7,8 +7,8 @@ import {
   classifySalesforce,
   discoverSalesforceProjects,
   programmingLanguage,
-  sensitivePath,
-} from '@repoatlas/analyzers';
+} from '@repoatlas/analyzers/salesforce-discovery';
+import {sensitivePath} from '@repoatlas/analyzers/project-paths';
 import type {SourceFile} from '@repoatlas/analyzers';
 import {compareGraphKeys} from '@repoatlas/graph';
 import type {AnalysisDiagnostic} from '@repoatlas/graph';
@@ -55,8 +55,30 @@ export class RepositoryAccessError extends Error {
   readonly code = 'repository-access';
 }
 
-interface DiscoveredRepository {
-  root: string;
+export interface RepositoryReader {
+  /** Host filesystem root, when absolute build paths can be mapped safely. */
+  root?: string;
+  readDirectory(path: string): AsyncIterable<RepositoryEntry>;
+  readFile(path: string, maxBytes: number): Promise<Uint8Array>;
+}
+
+export interface RepositoryEntry {
+  name: string;
+  directory: boolean;
+  symlink: boolean;
+}
+
+export class RepositoryReadError extends Error {
+  readonly code: 'unsafe-path' | 'byte-limit' | 'missing';
+
+  constructor(code: 'unsafe-path' | 'byte-limit' | 'missing', message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export interface DiscoveredRepository {
+  root?: string;
   files: Map<string, SourceFile>;
   configs: Map<string, string>;
   diagnostics: AnalysisDiagnostic[];
@@ -65,16 +87,8 @@ interface DiscoveredRepository {
 export async function discoverRepository(
   selectedRoot: string,
   overrides: Partial<DiscoveryLimits> = {},
+  signal?: AbortSignal,
 ): Promise<DiscoveredRepository> {
-  const limits = {...defaults, ...overrides};
-  for (const value of Object.values(limits)) {
-    if (!Number.isSafeInteger(value) || value < 1) {
-      throw new RepositoryAccessError(
-        'Analysis limits must be positive integers.',
-      );
-    }
-  }
-
   let root: string;
   try {
     root = await realpath(resolve(selectedRoot));
@@ -85,6 +99,125 @@ export async function discoverRepository(
       'Could not open the selected repository directory.',
       {cause},
     );
+  }
+
+  return discoverRepositoryWithReader(localReader(root), overrides, signal);
+}
+
+function localReader(root: string): RepositoryReader {
+  return {
+    root,
+    async *readDirectory(path) {
+      const absolute = join(root, path);
+      if ((await realpath(absolute)) !== absolute) {
+        throw new RepositoryReadError(
+          'unsafe-path',
+          'Skipped a redirected directory.',
+        );
+      }
+      for await (const entry of await opendir(absolute)) {
+        yield {
+          name: entry.name,
+          directory: entry.isDirectory(),
+          symlink: entry.isSymbolicLink(),
+        };
+      }
+    },
+    async readFile(path, maxBytes) {
+      const absolute = join(root, path);
+      if ((await realpath(absolute)) !== absolute) {
+        throw new RepositoryReadError(
+          'unsafe-path',
+          'Skipped a redirected file.',
+        );
+      }
+      const before = await lstat(absolute);
+      if (!before.isFile() || before.nlink !== 1) {
+        throw new RepositoryReadError(
+          'unsafe-path',
+          'Skipped a non-regular or hard-linked file.',
+        );
+      }
+      const {size} = before;
+      if (size > maxBytes) {
+        throw new RepositoryReadError(
+          'byte-limit',
+          'Skipped a file above the byte limit.',
+        );
+      }
+      const handle = await open(
+        absolute,
+        constants.O_RDONLY |
+          (constants.O_NOFOLLOW ?? 0) |
+          (constants.O_NONBLOCK ?? 0),
+      );
+      try {
+        const opened = await handle.stat();
+        if (
+          !opened.isFile() ||
+          opened.nlink !== 1 ||
+          opened.dev !== before.dev ||
+          opened.ino !== before.ino ||
+          opened.size !== size ||
+          (await realpath(absolute)) !== absolute
+        ) {
+          throw new RepositoryReadError(
+            'unsafe-path',
+            'Skipped a file that changed during discovery.',
+          );
+        }
+        const bytes = Buffer.alloc(size + 1);
+        let offset = 0;
+        while (offset < bytes.length) {
+          const {bytesRead} = await handle.read(
+            bytes,
+            offset,
+            bytes.length - offset,
+            offset,
+          );
+          if (!bytesRead) break;
+          offset += bytesRead;
+        }
+        const after = await handle.stat();
+        if (
+          offset !== size ||
+          after.mtimeMs !== opened.mtimeMs ||
+          after.ctimeMs !== opened.ctimeMs ||
+          (await realpath(absolute)) !== absolute
+        ) {
+          throw new RepositoryReadError(
+            'unsafe-path',
+            'Skipped a file that changed while reading it.',
+          );
+        }
+        return bytes.subarray(0, offset);
+      } finally {
+        await handle.close();
+      }
+    },
+  };
+}
+
+export function mayAffectAnalysis(path: string): boolean {
+  if (path === 'build/compile_commands.json') return true;
+  return (
+    !sensitivePath(path) &&
+    !path.split('/').some((segment) => ignoredDirectories.has(segment))
+  );
+}
+
+export async function discoverRepositoryWithReader(
+  reader: RepositoryReader,
+  overrides: Partial<DiscoveryLimits> = {},
+  signal?: AbortSignal,
+): Promise<DiscoveredRepository> {
+  const limits = {...defaults, ...overrides};
+  for (const value of Object.values(limits)) {
+    if (!Number.isSafeInteger(value) || value < 1) {
+      throw new RepositoryAccessError(
+        'Analysis limits must be positive integers.',
+      );
+    }
   }
 
   const diagnostics: AnalysisDiagnostic[] = [];
@@ -106,21 +239,23 @@ export async function discoverRepository(
 
   while (toVisit.length) {
     const {path, depth} = toVisit.pop()!;
-    const absolute = join(root, path);
+    signal?.throwIfAborted();
     const children: Array<{
       path: string;
       directory: boolean;
       symlink: boolean;
     }> = [];
     try {
-      if ((await realpath(absolute)) !== absolute) {
-        report('unsafe-path', 'Skipped a redirected directory.', path);
-        continue;
-      }
-      for await (const entry of await opendir(absolute)) {
+      for await (const entry of reader.readDirectory(path)) {
+        signal?.throwIfAborted();
         if (++entriesSeen > limits.entries) break;
-        const name = entry.name;
-        if (name.includes('\\') || /\p{Cc}/u.test(name)) {
+        const {name} = entry;
+        if (
+          !name ||
+          name === '.' ||
+          name === '..' ||
+          /[/\\\p{Cc}]/u.test(name)
+        ) {
           report('unsafe-path', 'Skipped an entry with an invalid path.', path);
           continue;
         }
@@ -128,12 +263,21 @@ export async function discoverRepository(
         if (!sensitivePath(child)) {
           children.push({
             path: child,
-            directory: entry.isDirectory(),
-            symlink: entry.isSymbolicLink(),
+            directory: entry.directory,
+            symlink: entry.symlink,
           });
         }
       }
     } catch (cause) {
+      signal?.throwIfAborted();
+      if (
+        cause instanceof RepositoryReadError &&
+        cause.code === 'unsafe-path' &&
+        path
+      ) {
+        report(cause.code, cause.message, path);
+        continue;
+      }
       if (!path)
         throw new RepositoryAccessError(
           'Could not list the selected repository directory.',
@@ -190,117 +334,69 @@ export async function discoverRepository(
     path: string,
     optional = false,
   ): Promise<string | undefined> {
-    const absolute = join(root, path);
+    signal?.throwIfAborted();
+    const remaining = limits.totalBytes - totalBytes;
+    const maxBytes = Math.min(limits.fileBytes, remaining);
     try {
-      if ((await realpath(absolute)) !== absolute) {
-        report('unsafe-path', 'Skipped a redirected file.', path);
-        return undefined;
+      const bytes = await reader.readFile(path, maxBytes);
+      signal?.throwIfAborted();
+      if (bytes.byteLength > maxBytes) {
+        throw new RepositoryReadError(
+          'byte-limit',
+          'Skipped a file above the byte limit.',
+        );
       }
-
-      const before = await lstat(absolute);
-      if (!before.isFile() || before.nlink !== 1) {
+      totalBytes += bytes.byteLength;
+      try {
+        return decoder.decode(bytes);
+      } catch {
         report(
-          'unsafe-path',
-          'Skipped a non-regular or hard-linked file.',
+          'unsupported-encoding',
+          'Skipped a file that is not valid UTF-8.',
           path,
         );
-        return undefined;
       }
-      const size = before.size;
-      if (size > limits.fileBytes) {
-        report(
-          'file-size-limit',
-          'Skipped a file above the per-file byte limit.',
-          path,
-        );
-        return undefined;
-      }
-      if (totalBytes + size > limits.totalBytes) {
-        if (!totalReported) {
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof RepositoryReadError) {
+        if (error.code === 'unsafe-path') {
+          report(error.code, error.message, path);
+          return undefined;
+        }
+        if (error.code === 'byte-limit' && remaining < limits.fileBytes) {
           totalReported = true;
           report(
             'total-byte-limit',
             'Stopped reading files at the repository byte limit.',
             path,
           );
+          return undefined;
         }
+        if (error.code === 'byte-limit') {
+          report(
+            'file-size-limit',
+            'Skipped a file above the per-file byte limit.',
+            path,
+          );
+          return undefined;
+        }
+        if (optional && error.code === 'missing') return undefined;
+      }
+      if (
+        optional &&
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
         return undefined;
       }
-
-      const handle = await open(
-        absolute,
-        constants.O_RDONLY |
-          (constants.O_NOFOLLOW ?? 0) |
-          (constants.O_NONBLOCK ?? 0),
+      report(
+        'unreadable-file',
+        'Could not safely read a repository file.',
+        path,
       );
-      try {
-        const opened = await handle.stat();
-        if (
-          !opened.isFile() ||
-          opened.nlink !== 1 ||
-          opened.dev !== before.dev ||
-          opened.ino !== before.ino ||
-          opened.size !== size ||
-          (await realpath(absolute)) !== absolute
-        ) {
-          report(
-            'unsafe-path',
-            'Skipped a file that changed during discovery.',
-            path,
-          );
-          return undefined;
-        }
-        const bytes = Buffer.alloc(size + 1);
-        let offset = 0;
-        while (offset < bytes.length) {
-          const {bytesRead} = await handle.read(
-            bytes,
-            offset,
-            bytes.length - offset,
-            offset,
-          );
-          if (!bytesRead) break;
-          offset += bytesRead;
-        }
-        const after = await handle.stat();
-        totalBytes += Math.min(offset, size);
-        if (
-          offset !== size ||
-          after.mtimeMs !== opened.mtimeMs ||
-          after.ctimeMs !== opened.ctimeMs ||
-          (await realpath(absolute)) !== absolute
-        ) {
-          report(
-            'unsafe-path',
-            'Skipped a file that changed while reading it.',
-            path,
-          );
-          return undefined;
-        }
-        try {
-          return decoder.decode(bytes.subarray(0, offset));
-        } catch {
-          report(
-            'unsupported-encoding',
-            'Skipped a file that is not valid UTF-8.',
-            path,
-          );
-          return undefined;
-        }
-      } finally {
-        await handle.close();
-      }
-    } catch (error) {
-      const missing =
-        error instanceof Error && 'code' in error && error.code === 'ENOENT';
-      if (!optional || !missing)
-        report(
-          'unreadable-file',
-          'Could not safely read a repository file.',
-          path,
-        );
-      return undefined;
     }
+    return undefined;
   }
 
   const ordered = [...paths].sort(compareGraphKeys);
@@ -355,5 +451,10 @@ export async function discoverRepository(
       });
     }
   }
-  return {root, files, configs, diagnostics};
+  return {
+    ...(reader.root !== undefined && {root: reader.root}),
+    files,
+    configs,
+    diagnostics,
+  };
 }

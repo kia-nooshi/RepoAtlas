@@ -7,13 +7,13 @@
 | `apps/web`           | React and Vite dashboard                | Repository library, overview, focused Cytoscape explorer, file inspector, change impact and health |
 | `apps/api`           | Fastify HTTP surface                    | Repository resolution, job commands and SSE, analysis catalog and health                           |
 | `apps/worker`        | Background analysis host                | Bounded job processing, lease recovery, cancellable analysis threads                               |
-| `apps/vscode`        | Native VS Code extension                | Status command and debug launch                                                                    |
+| `apps/vscode`        | Native VS Code extension                | Local workspace analysis, native sidebar, interactive graph and source navigation                  |
 | `packages/core`      | Domain ports and analysis orchestration | Bounded discovery, analysis pipeline, development CLI                                              |
 | `packages/analyzers` | Static parsing and resolution adapters  | JS/TS, Python, C, Apex, Salesforce XML and project classification                                  |
 | `packages/graph`     | Shared dependency graph                 | File and entity model, queries, strongly connected components, JSON serialization                  |
 | `packages/database`  | Local persistence                       | SQLite migrations, durable job events, snapshots and normalized graph tables                       |
 | `packages/shared`    | HTTP contracts                          | Health route, payload, and runtime validation                                                      |
-| `packages/ui`        | Reusable React components               | Accessible status badge                                                                            |
+| `packages/ui`        | Reusable React components               | Accessible primitives, explorer model and Cytoscape renderer                                       |
 | `packages/github`    | Public GitHub import                    | Strict URL validation, commit resolution and bounded extraction                                    |
 
 Vite forwards `/api` traffic to Fastify on loopback. The API migrates SQLite before accepting connections and closes it on shutdown. The dashboard opens persisted analysis graphs. The development CLI continues to analyze local directories directly.
@@ -56,6 +56,14 @@ The repository library uses the latest job and latest completed snapshot for eac
 Graph and findings requests are deferred until a view needs them. The client builds adjacency, search and directory indexes once per loaded snapshot. The default Cytoscape scene shows up to 24 collapsed directory groups. Expanding groups and increasing the node budget progressively adds files. The explorer and impact views cap the canvas at 180 nodes and 420 links. Search, findings and the file inspector still address the full snapshot. Focus mode shows one to three graph hops and the cycle view shows a recorded strongly connected component. The change-impact view follows all reverse file dependencies, grouping direct and indirect dependents before laying out the capped graph.
 
 A source link uses the recorded file path, commit SHA, and, when available, the line from the analysis edge. The importer’s temporary checkout can be removed after analysis because the inspector reads persisted evidence. Browser history and query parameters preserve the active snapshot, view, file, and cycle. The regular dashboard displays imported analyses from SQLite. Browser and component tests use identified synthetic fixture repositories.
+
+## Native VS Code extension
+
+The workspace extension host tracks each VS Code workspace folder independently. An explicitly selected file-system folder uses the core scanner and its canonical-path and file-identity checks. Other supported providers use the core discovery reader interface with `workspace.fs`, workspace-relative URIs, reported link types, and size and modification checks. Relative C compilation paths work on virtual providers. Absolute C compilation hints need a physical workspace root. Browser-only VS Code has no Node worker host for this extension.
+
+A single worker thread runs parsing and resolution. The extension debounces filesystem notifications and tracks edits during each scan. A refresh discovers the saved working tree again, reuses bounded parse results when file content and classification are unchanged, and rebuilds resolution and adjacency indexes against the latest inventory and configuration. The cache is held for the most recently analyzed folder. Results remain in memory and the sidebar marks old results stale during refreshes or while workspace edits are unsaved. Diagnostics and relationship statuses come from the shared engine and follow the language limitations below.
+
+The graph webview bundles the same Cytoscape renderer, explorer model, and UI controls as the dashboard. Its asset access is restricted to the graph bundle. A nonce authorizes the script and the content security policy blocks network and inline content. Workspace and graph text render as React text. The host validates message shapes, checks the snapshot revision and IDs, and verifies workspace paths and file types before opening source. Dependency evidence points to the recorded source location. Reverse dependencies show potential impact based on resolved or inferred file edges. [VS Code webview security](https://code.visualstudio.com/api/extension-guides/webview#security) · [VS Code virtual workspaces](https://code.visualstudio.com/api/extension-guides/virtual-workspaces)
 
 ## Local analysis pipeline
 

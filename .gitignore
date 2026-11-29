@@ -36,3 +36,6 @@ blob-report/
 *.sqlite3-*
 *.db
 *.db-*
+
+# Official VS Code integration test cache
+.vscode-test/

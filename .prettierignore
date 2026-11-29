@@ -3,6 +3,7 @@ dist/
 .tooling/
 .pnpm-store/
 .playwright-browsers/
+.vscode-test/
 playwright-report/
 test-results/
 coverage/

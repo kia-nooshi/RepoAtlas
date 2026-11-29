@@ -1,17 +1,7 @@
-import type {AnalysisLanguage, SourceLocation} from '@repoatlas/graph';
+import type {SourceLocation} from '@repoatlas/graph';
 import type {ImportedRepository} from '@repoatlas/shared';
 
-export const languages: Record<
-  AnalysisLanguage,
-  {label: string; color: string}
-> = {
-  typescript: {label: 'TypeScript', color: '#71a7ff'},
-  javascript: {label: 'JavaScript', color: '#f7cd69'},
-  python: {label: 'Python', color: '#6dd9ae'},
-  c: {label: 'C', color: '#c796ff'},
-  apex: {label: 'Apex', color: '#f698ae'},
-  salesforce: {label: 'Salesforce', color: '#6cdbe7'},
-};
+export {languages} from '@repoatlas/ui';
 
 export const number = new Intl.NumberFormat();
 const date = new Intl.DateTimeFormat(undefined, {

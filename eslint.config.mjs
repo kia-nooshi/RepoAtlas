@@ -9,6 +9,7 @@ export default defineConfig(
     '.tooling/**',
     '.pnpm-store/**',
     '.playwright-browsers/**',
+    '.vscode-test/**',
     'playwright-report/**',
     'test-results/**',
     'coverage/**',
@@ -16,13 +17,7 @@ export default defineConfig(
   ]),
   js.configs.recommended,
   {
-    files: ['**/*.{ts,tsx,cts}'],
+    files: ['**/*.{ts,tsx,cts,mts}'],
     extends: [tseslint.configs.recommended],
-  },
-  {
-    files: ['apps/vscode/src/*.cts'],
-    rules: {
-      '@typescript-eslint/no-require-imports': ['error', {allowAsImport: true}],
-    },
   },
 );

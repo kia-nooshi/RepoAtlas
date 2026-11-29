@@ -9,6 +9,7 @@ import {
 } from '@repoatlas/analyzers';
 import type {
   AnalyzerReference,
+  AnalyzerResult,
   LanguageAnalyzer,
   ReferenceResolution,
   SourceFile,
@@ -17,7 +18,7 @@ import {entityId} from '@repoatlas/graph';
 import type {AnalysisEdge, AnalysisGraph, GraphEntity} from '@repoatlas/graph';
 
 import {discoverRepository} from './discovery.ts';
-import type {DiscoveryLimits} from './discovery.ts';
+import type {DiscoveredRepository, DiscoveryLimits} from './discovery.ts';
 import type {AnalysisPhase} from './jobs.ts';
 
 export interface AnalysisOptions {
@@ -45,7 +46,72 @@ export async function analyzeRepository(
 ): Promise<AnalysisGraph> {
   onPhase?.('parsing');
   const repository = await discoverRepository(root, limits);
-  const {files, configs, diagnostics} = repository;
+  return analyzeDiscoveredRepository(repository, {
+    adapters,
+    ...(onPhase && {onPhase}),
+  });
+}
+
+interface CachedFile {
+  source: SourceFile;
+  result: AnalyzerResult;
+}
+
+export function createAnalysisCache() {
+  const adapters = new Map<LanguageAnalyzer, Map<string, CachedFile>>();
+  let retained = 0;
+  return {
+    prune(files: ReadonlyMap<string, SourceFile>) {
+      for (const entries of adapters.values()) {
+        for (const [id, entry] of entries) {
+          const file = files.get(id);
+          if (
+            file?.content === entry.source.content &&
+            file.language === entry.source.language &&
+            JSON.stringify(file.salesforce) ===
+              JSON.stringify(entry.source.salesforce)
+          )
+            continue;
+          retained -= outputSize(entry.result) + 1;
+          entries.delete(id);
+        }
+      }
+    },
+    async analyze(adapter: LanguageAnalyzer, file: SourceFile) {
+      let entries = adapters.get(adapter);
+      if (!entries) {
+        entries = new Map();
+        adapters.set(adapter, entries);
+      }
+      const previous = entries.get(file.id);
+      if (previous) return previous.result;
+      const result = await adapter.analyze(file);
+      const size = outputSize(result) + 1;
+      if (size <= fileOutputLimit && retained + size <= repositoryOutputLimit) {
+        entries.set(file.id, {source: file, result});
+        retained += size;
+      }
+      return result;
+    },
+  };
+}
+
+function outputSize(result: AnalyzerResult): number {
+  return (
+    result.entities.length +
+    result.references.length +
+    result.diagnostics.length
+  );
+}
+
+export async function analyzeDiscoveredRepository(
+  repository: DiscoveredRepository,
+  {adapters = languageAnalyzers, onPhase}: Omit<AnalysisOptions, 'limits'> = {},
+  cache?: ReturnType<typeof createAnalysisCache>,
+): Promise<AnalysisGraph> {
+  const {files, configs} = repository;
+  const diagnostics = [...repository.diagnostics];
+  cache?.prune(files);
   const declared: GraphEntity[] = [];
   const references: Array<{file: SourceFile; reference: AnalyzerReference}> =
     [];
@@ -61,7 +127,9 @@ export async function analyzeRepository(
     for (const adapter of adapters) {
       if (!adapter.supports(file)) continue;
       try {
-        const result = await adapter.analyze(file);
+        const result = cache
+          ? await cache.analyze(adapter, file)
+          : await adapter.analyze(file);
         const retainedEntities = result.entities.slice(
           0,
           Math.min(fileOutputLimit, repositoryOutputLimit - declared.length),

@@ -66,13 +66,29 @@ pnpm test
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/.playwright-browsers"
 pnpm exec playwright install chromium --only-shell
 pnpm test:e2e
+pnpm test:extension
 ```
 
-Vitest uses Fastify injection, memory and temporary file-backed SQLite, in-memory GitHub responses, and synthetic TAR fixtures. Playwright starts the fixture-backed Fastify API and dashboard on test ports `18787` and `15173`. It exercises archive import, progress, overview, file inspection, impact, and cycle navigation without external requests. React Testing Library and jsdom cover the views with synthetic snapshots. Use `pnpm format` to apply formatting.
+Vitest uses Fastify injection, memory and temporary file-backed SQLite, in-memory GitHub responses, and synthetic TAR fixtures. Playwright starts the fixture-backed Fastify API and dashboard on test ports `18787` and `15173`. It exercises archive import, progress, overview, file inspection, impact, and cycle navigation without external requests. A second Chromium scenario exercises the bundled VS Code graph under a webview-style content security policy. React Testing Library and jsdom cover the dashboard views with synthetic snapshots. Use `pnpm format` to apply formatting.
 
 ## VS Code extension
 
-Run `pnpm --filter repoatlas-vscode build` and select **Run RepoAtlas Extension** in the Run and Debug panel. In the Extension Development Host, open the command palette and run **RepoAtlas: Show Status**. No API server is needed for this command.
+Use desktop VS Code 1.105 or later. From the RepoAtlas source directory, install dependencies and build the extension.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter repoatlas-vscode build
+```
+
+1. Open the RepoAtlas source directory in VS Code. In **Run and Debug**, select **Run RepoAtlas Extension**, then press **F5**.
+2. In the Extension Development Host, open the directory you want to analyze, such as `fixtures/traditional` in the RepoAtlas checkout.
+3. Open the **RepoAtlas** activity bar view. Run **RepoAtlas: Analyze Workspace** from the command palette or the sidebar.
+4. Open a source file and run **RepoAtlas: Analyze Selected File** to see direct dependencies, reverse references, and additional files that could be affected by changes.
+5. Run **RepoAtlas: Open Architecture Graph**. Select a graph node to open its source, or select an arrow between file nodes to see its source evidence. Use the path search to focus the graph on a file.
+
+The desktop and Node-based remote extension hosts run the analysis locally to the workspace. Saved changes trigger a refresh after the first successful scan. Unsaved edits mark the existing results stale. They enter the analysis when you save them. The extension uses its own in-memory snapshots and requires no dashboard, API, account, or credentials.
+
+Run `pnpm test:extension` to build the extension and launch its integration suite in an isolated official VS Code profile. The runner downloads VS Code 1.105.1 on its first run and caches it under `.vscode-test/`. A graphical desktop is required on macOS and Windows. On headless Linux, run the command under Xvfb. Set `REPOATLAS_VSCODE_EXECUTABLE` to the executable of an existing desktop VS Code build to skip the download. [VS Code extension testing](https://code.visualstudio.com/api/working-with-extensions/testing-extension)
 
 ## Dependency references
 

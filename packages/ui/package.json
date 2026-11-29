@@ -10,6 +10,16 @@
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./graph-canvas": {
+      "development": "./src/GraphCanvas.tsx",
+      "types": "./dist/GraphCanvas.d.ts",
+      "default": "./dist/GraphCanvas.js"
+    },
+    "./explorer-model": {
+      "development": "./src/explorer-model.ts",
+      "types": "./dist/explorer-model.d.ts",
+      "default": "./dist/explorer-model.js"
     }
   },
   "peerDependencies": {
@@ -26,6 +36,9 @@
     "@radix-ui/react-slot": "1.5.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "tailwind-merge": "3.7.1"
+    "tailwind-merge": "3.7.1",
+    "@repoatlas/graph": "workspace:*",
+    "cytoscape": "3.35.0",
+    "lucide-react": "1.82.0"
   }
 }

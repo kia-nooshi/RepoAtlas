@@ -2,8 +2,8 @@
   "name": "repoatlas-vscode",
   "version": "0.1.0",
   "private": true,
-  "type": "commonjs",
-  "description": "Native VS Code entry point for RepoAtlas.",
+  "type": "module",
+  "description": "Local architecture analysis and source navigation in Visual Studio Code.",
   "license": "MIT",
   "displayName": "RepoAtlas",
   "publisher": "repoatlas",
@@ -18,14 +18,99 @@
     "commands": [
       {
         "command": "repoatlas.showStatus",
-        "title": "RepoAtlas: Show Status"
+        "title": "Show Status",
+        "category": "RepoAtlas"
+      },
+      {
+        "command": "repoatlas.analyzeWorkspace",
+        "title": "Analyze Workspace",
+        "category": "RepoAtlas",
+        "icon": "$(play)"
+      },
+      {
+        "command": "repoatlas.analyzeFile",
+        "title": "Analyze Selected File",
+        "category": "RepoAtlas",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "repoatlas.openGraph",
+        "title": "Open Architecture Graph",
+        "category": "RepoAtlas",
+        "icon": "$(type-hierarchy)"
       }
-    ]
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "repoatlas",
+          "title": "RepoAtlas",
+          "icon": "media/repoatlas.svg"
+        }
+      ]
+    },
+    "views": {
+      "repoatlas": [
+        {
+          "id": "repoatlas.repository",
+          "name": "Repository Analysis"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "repoatlas.repository",
+        "contents": "Open a workspace folder to analyze its dependencies with RepoAtlas."
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "repoatlas.analyzeWorkspace",
+          "when": "view == repoatlas.repository",
+          "group": "navigation@1"
+        },
+        {
+          "command": "repoatlas.openGraph",
+          "when": "view == repoatlas.repository",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "repoatlas.analyzeFile",
+          "when": "!explorerResourceIsFolder && resourceExtname =~ /^\\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|pyi|c|h|cls|trigger|xml|html|css|svg|cmp|app|evt|intf|page|component)$/i",
+          "group": "navigation@20"
+        }
+      ]
+    }
   },
   "devDependencies": {
-    "@types/vscode": "1.105.0"
+    "@types/vscode": "1.105.0",
+    "@repoatlas/core": "workspace:*",
+    "@repoatlas/analyzers": "workspace:*",
+    "@repoatlas/graph": "workspace:*",
+    "@repoatlas/ui": "workspace:*",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vscode/test-electron": "3.1.0",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "node scripts/build.mjs",
+    "test:extension": "node scripts/test.mjs"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": {
+      "supported": true
+    },
+    "untrustedWorkspaces": {
+      "supported": true
+    }
   }
 }

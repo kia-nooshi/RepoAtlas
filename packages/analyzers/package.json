@@ -10,6 +10,16 @@
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./salesforce-discovery": {
+      "development": "./src/salesforce-discovery.ts",
+      "types": "./dist/salesforce-discovery.d.ts",
+      "default": "./dist/salesforce-discovery.js"
+    },
+    "./project-paths": {
+      "development": "./src/project-paths.ts",
+      "types": "./dist/project-paths.d.ts",
+      "default": "./dist/project-paths.js"
     }
   },
   "dependencies": {

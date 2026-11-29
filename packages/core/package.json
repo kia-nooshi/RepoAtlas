@@ -10,6 +10,11 @@
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./discovery": {
+      "development": "./src/discovery.ts",
+      "types": "./dist/discovery.d.ts",
+      "default": "./dist/discovery.js"
     }
   },
   "dependencies": {

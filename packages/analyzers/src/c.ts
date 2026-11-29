@@ -143,11 +143,12 @@ function tokenize(command: string): string[] | undefined {
 }
 
 function relativeDirectory(
-  root: string,
+  root: string | undefined,
   base: string,
   path: string,
 ): string | undefined {
   if (!isAbsolute(path)) return projectPath(base, path);
+  if (root === undefined) return undefined;
   const derived = relative(root, resolve(path)).split(sep).join('/');
   return projectPath('', derived || '.');
 }
@@ -159,7 +160,7 @@ const includeFlags = [
 ] as const;
 
 function extractDirectories(
-  root: string,
+  root: string | undefined,
   directory: string,
   args: readonly string[],
 ): IncludeDirectories {
@@ -181,7 +182,7 @@ function extractDirectories(
 }
 
 export function createCResolver(
-  root: string,
+  root: string | undefined,
   configs: ReadonlyMap<string, string>,
   modules: ReadonlyMap<string, GraphEntity>,
 ) {

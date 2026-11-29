@@ -21,7 +21,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "db:generate": "pnpm --filter @repoatlas/database run db:generate",
-    "db:migrate": "pnpm --filter @repoatlas/database run db:migrate"
+    "db:migrate": "pnpm --filter @repoatlas/database run db:migrate",
+    "test:extension": "pnpm --filter repoatlas-vscode build && pnpm --filter repoatlas-vscode test:extension"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

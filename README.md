@@ -33,7 +33,11 @@ The API applies migrations at startup and stores its database under `data/`. To 
 
 In the dashboard, paste a URL such as `https://github.com/expressjs/express`, choose **Check repository**, and review the default branch and commit. Select **Start analysis** to queue it. Open the result from the progress panel or the **Repository library**. The overview shows file, language, and dependency counts alongside the commit and analysis duration. Use **Architecture explorer** to expand directories, focus on a file, and jump to source evidence. **Change impact** traces potential dependents, and **Architecture health** opens cycles and unresolved references in context. RepoAtlas uses unauthenticated public GitHub requests, which GitHub rate-limits by IP address. [GitHub REST API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
 
-For a local checkout, run `pnpm --silent analyze /path/to/repository`.
+For a local checkout, run `pnpm --silent analyze /path/to/repository` or use the RepoAtlas VS Code extension.
+
+### Use in VS Code
+
+Run `pnpm --filter repoatlas-vscode build` and launch **Run RepoAtlas Extension** from VS Code’s Run and Debug panel. In the Extension Development Host, open a local repository, select the **RepoAtlas** activity bar icon, and click **Analyze workspace**. Use **Open architecture graph** to explore dependencies and jump to source. [Extension development and testing](docs/DEVELOPMENT.md#vs-code-extension)
 
 ## Verify
 
@@ -46,6 +50,7 @@ pnpm test
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/.playwright-browsers"
 pnpm exec playwright install chromium --only-shell
 pnpm test:e2e
+pnpm test:extension
 ```
 
 ## Project documentation

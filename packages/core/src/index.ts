@@ -22,8 +22,22 @@ export interface AnalysisStore {
   listSnapshots(repositoryId: string): Promise<AnalysisSnapshot[]>;
 }
 
-export {analyzeRepository} from './analysis.ts';
+export {
+  analyzeDiscoveredRepository,
+  analyzeRepository,
+  createAnalysisCache,
+} from './analysis.ts';
 export type {AnalysisOptions} from './analysis.ts';
-export {RepositoryAccessError} from './discovery.ts';
-export type {DiscoveryLimits} from './discovery.ts';
+export {
+  discoverRepository,
+  discoverRepositoryWithReader,
+  mayAffectAnalysis,
+  RepositoryAccessError,
+  RepositoryReadError,
+} from './discovery.ts';
+export type {
+  DiscoveredRepository,
+  DiscoveryLimits,
+  RepositoryReader,
+} from './discovery.ts';
 export * from './jobs.ts';
