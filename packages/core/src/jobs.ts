@@ -84,6 +84,21 @@ export interface StoredAnalysis extends AnalysisSnapshot {
   metrics: AnalysisMetrics;
 }
 
+export interface AnalysisOverview extends StoredAnalysis {
+  durationMs: number | null;
+  dependencyCount: number;
+  languages: {
+    language: AnalysisGraph['files'][number]['language'];
+    fileCount: number;
+  }[];
+  cyclePreview: string[][];
+}
+
+export interface LibraryRepository extends ImportedRepository {
+  latestAnalysis: StoredAnalysis | null;
+  latestJob: Pick<AnalysisJobRecord, 'id' | 'state' | 'updatedAt'> | null;
+}
+
 export interface AnalysisFindings {
   cycles: string[][];
   diagnostics: readonly AnalysisDiagnostic[];
@@ -120,10 +135,10 @@ export interface AnalysisJobQueue {
 }
 
 export interface AnalysisCatalog {
-  listRepositories(): Promise<ImportedRepository[]>;
+  listRepositories(): Promise<LibraryRepository[]>;
   getRepository(id: string): Promise<ImportedRepository | undefined>;
   listAnalyses(repositoryId?: string): Promise<StoredAnalysis[]>;
-  getAnalysis(id: string): Promise<StoredAnalysis | undefined>;
+  getAnalysis(id: string): Promise<AnalysisOverview | undefined>;
   getGraph(id: string): Promise<AnalysisGraph | undefined>;
   getFindings(id: string): Promise<AnalysisFindings | undefined>;
 }

@@ -2,8 +2,10 @@ import type {PublicRepositoryRevision} from '@repoatlas/core';
 
 export type {
   AnalysisFindings,
+  AnalysisOverview,
   AnalysisJobRecord,
   ImportedRepository,
+  LibraryRepository,
   JobState,
   StartAnalysisResult,
   StoredAnalysis,

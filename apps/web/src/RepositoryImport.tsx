@@ -1,3 +1,5 @@
+import {Button, Card, Input} from '@repoatlas/ui';
+import {GitFork} from 'lucide-react';
 import {ANALYSES_PATH, RESOLVE_REPOSITORY_PATH} from '@repoatlas/shared';
 import type {RepositorySelection, StartAnalysisResult} from '@repoatlas/shared';
 import {useState} from 'react';
@@ -49,12 +51,21 @@ export function RepositoryImport({
   }
 
   return (
-    <section className="panel import-panel" aria-labelledby="import-heading">
-      <h2 id="import-heading">Import a public GitHub repository</h2>
+    <Card className="import-panel p-5" aria-labelledby="import-heading">
+      <div className="mb-4 flex items-center gap-2 text-primary">
+        <GitFork className="size-4" aria-hidden />
+        <span className="text-xs font-medium">Public GitHub</span>
+      </div>
+      <h2 id="import-heading" className="panel-title">
+        Import a repository
+      </h2>
+      <p className="mt-1.5 text-sm text-muted-foreground">
+        Analyze a GitHub repository at a pinned commit.
+      </p>
       <form onSubmit={(event) => void inspect(event)}>
         <label htmlFor="github-url">GitHub repository URL</label>
         <div className="url-input">
-          <input
+          <Input
             id="github-url"
             inputMode="url"
             autoCapitalize="none"
@@ -73,13 +84,13 @@ export function RepositoryImport({
               setError('');
             }}
           />
-          <button
-            className="button"
+          <Button
+            variant="outline"
             type="submit"
             disabled={Boolean(busy) || !url.trim()}
           >
             {busy === 'check' ? 'Checking…' : 'Check repository'}
-          </button>
+          </Button>
         </div>
       </form>
       {error && (
@@ -100,16 +111,15 @@ export function RepositoryImport({
               </code>
             </div>
           </div>
-          <button
-            className="button primary-button"
+          <Button
             type="button"
             disabled={Boolean(busy)}
             onClick={() => void start()}
           >
             {busy === 'start' ? 'Queueing…' : 'Start analysis'}
-          </button>
+          </Button>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

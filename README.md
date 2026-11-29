@@ -31,7 +31,7 @@ The API applies migrations at startup and stores its database under `data/`. To 
 
 ## Analyze a repository
 
-In the dashboard, paste a URL such as `https://github.com/expressjs/express`, choose **Check repository**, and review the default branch and commit. Select **Start analysis** to queue it. Open the result from the progress panel or the **Stored analyses** list. RepoAtlas uses unauthenticated public GitHub requests, which GitHub rate-limits by IP address. [GitHub REST API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+In the dashboard, paste a URL such as `https://github.com/expressjs/express`, choose **Check repository**, and review the default branch and commit. Select **Start analysis** to queue it. Open the result from the progress panel or the **Repository library**. The overview shows file, language, and dependency counts alongside the commit and analysis duration. Use **Architecture explorer** to expand directories, focus on a file, and jump to source evidence. **Change impact** traces potential dependents, and **Architecture health** opens cycles and unresolved references in context. RepoAtlas uses unauthenticated public GitHub requests, which GitHub rate-limits by IP address. [GitHub REST API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
 
 For a local checkout, run `pnpm --silent analyze /path/to/repository`.
 

@@ -68,7 +68,7 @@ pnpm exec playwright install chromium --only-shell
 pnpm test:e2e
 ```
 
-Vitest uses Fastify injection, memory and temporary file-backed SQLite, in-memory GitHub responses, and synthetic TAR fixtures. Playwright starts the fixture-backed Fastify API and dashboard on test ports `18787` and `15173`. It exercises archive import, progress, and persisted graph rendering without external requests. Use `pnpm format` to apply formatting.
+Vitest uses Fastify injection, memory and temporary file-backed SQLite, in-memory GitHub responses, and synthetic TAR fixtures. Playwright starts the fixture-backed Fastify API and dashboard on test ports `18787` and `15173`. It exercises archive import, progress, overview, file inspection, impact, and cycle navigation without external requests. React Testing Library and jsdom cover the views with synthetic snapshots. Use `pnpm format` to apply formatting.
 
 ## VS Code extension
 
@@ -78,6 +78,6 @@ Run `pnpm --filter repoatlas-vscode build` and select **Run RepoAtlas Extension*
 
 Direct versions were checked against the official npm registry, engines, peers, and package documentation. TypeScript stays on the 6.0 line to match the typescript-eslint compatibility range. See [TypeScript 6.0](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html), [typescript-eslint support](https://typescript-eslint.io/users/dependency-versions/), and [ESLint release support](https://eslint.org/version-support/).
 
-- Frontend and graph. [React releases](https://react.dev/versions), [Vite requirements](https://v8.vite.dev/guide/), [Cytoscape.js](https://js.cytoscape.org/)
+- Frontend and graph. [React releases](https://react.dev/versions), [Vite requirements](https://v8.vite.dev/guide/), [Cytoscape.js](https://js.cytoscape.org/), [Tailwind Vite integration](https://tailwindcss.com/docs/installation/using-vite), [shadcn/ui manual setup](https://ui.shadcn.com/docs/installation/manual)
 - API and persistence. [Fastify 5](https://fastify.dev/docs/latest/Guides/Migration-Guide-V5/), [Drizzle SQLite](https://orm.drizzle.team/docs/sqlite/get-started-sqlite), [Drizzle migration generation](https://orm.drizzle.team/docs/drizzle-kit-generate)
 - Compatibility and verification. [pnpm workspaces](https://pnpm.io/workspaces/), [Vitest](https://vitest.dev/guide/), [Playwright browsers](https://playwright.dev/docs/browsers), [Prettier options](https://prettier.io/docs/options), [VS Code manifests](https://code.visualstudio.com/api/references/extension-manifest)

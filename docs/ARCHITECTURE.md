@@ -2,19 +2,19 @@
 
 ## Workspaces
 
-| Workspace            | Role                                    | Current implementation                                                            |
-| -------------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
-| `apps/web`           | React and Vite dashboard                | Public GitHub import, live job progress, stored analysis and Cytoscape graph      |
-| `apps/api`           | Fastify HTTP surface                    | Repository resolution, job commands and SSE, analysis catalog and health          |
-| `apps/worker`        | Background analysis host                | Bounded job processing, lease recovery, cancellable analysis threads              |
-| `apps/vscode`        | Native VS Code extension                | Status command and debug launch                                                   |
-| `packages/core`      | Domain ports and analysis orchestration | Bounded discovery, analysis pipeline, development CLI                             |
-| `packages/analyzers` | Static parsing and resolution adapters  | JS/TS, Python, C, Apex, Salesforce XML and project classification                 |
-| `packages/graph`     | Shared dependency graph                 | File and entity model, queries, strongly connected components, JSON serialization |
-| `packages/database`  | Local persistence                       | SQLite migrations, durable job events, snapshots and normalized graph tables      |
-| `packages/shared`    | HTTP contracts                          | Health route, payload, and runtime validation                                     |
-| `packages/ui`        | Reusable React components               | Accessible status badge                                                           |
-| `packages/github`    | Public GitHub import                    | Strict URL validation, commit resolution and bounded extraction                   |
+| Workspace            | Role                                    | Current implementation                                                                             |
+| -------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `apps/web`           | React and Vite dashboard                | Repository library, overview, focused Cytoscape explorer, file inspector, change impact and health |
+| `apps/api`           | Fastify HTTP surface                    | Repository resolution, job commands and SSE, analysis catalog and health                           |
+| `apps/worker`        | Background analysis host                | Bounded job processing, lease recovery, cancellable analysis threads                               |
+| `apps/vscode`        | Native VS Code extension                | Status command and debug launch                                                                    |
+| `packages/core`      | Domain ports and analysis orchestration | Bounded discovery, analysis pipeline, development CLI                                              |
+| `packages/analyzers` | Static parsing and resolution adapters  | JS/TS, Python, C, Apex, Salesforce XML and project classification                                  |
+| `packages/graph`     | Shared dependency graph                 | File and entity model, queries, strongly connected components, JSON serialization                  |
+| `packages/database`  | Local persistence                       | SQLite migrations, durable job events, snapshots and normalized graph tables                       |
+| `packages/shared`    | HTTP contracts                          | Health route, payload, and runtime validation                                                      |
+| `packages/ui`        | Reusable React components               | Accessible status badge                                                                            |
+| `packages/github`    | Public GitHub import                    | Strict URL validation, commit resolution and bounded extraction                                    |
 
 Vite forwards `/api` traffic to Fastify on loopback. The API migrates SQLite before accepting connections and closes it on shutdown. The dashboard opens persisted analysis graphs. The development CLI continues to analyze local directories directly.
 
@@ -27,7 +27,7 @@ The asynchronous `AnalysisStore` port uses plain domain records. SQLite fulfills
 3. The worker claims jobs with a lease and fetches a TAR archive pinned to the selected SHA. Requests use `api.github.com` and accept one validated redirect to the matching repository and SHA on `codeload.github.com`. GitHub rate-limit responses include a retry delay.
 4. Extraction uses a fresh private directory next to the database. A streaming reader bounds compressed bytes, decompressed bytes, file counts, and paths. It rejects links, special files, traversal, duplicate entries, and case or Unicode path collisions. Imported files have no executable permissions.
 5. A terminable worker thread runs the shared analyzer. The queue records `queued → fetching → parsing → resolving → analyzing → completed`, with `failed` and `cancelled` as terminal outcomes. The scan deadline covers fetch, extraction, and analysis.
-6. The worker cleans up the checkout. SQLite commits the completed job, snapshot, normalized files, entities, edges, diagnostics, and cycle findings in one transaction. The dashboard opens saved graphs from the analysis catalog and limits each visualization to 250 matching files. The graph API returns the full stored graph.
+6. The worker cleans up the checkout. SQLite commits the completed job, snapshot, normalized files, entities, edges, diagnostics, and cycle findings in one transaction. The dashboard requests an overview first and loads the full stored graph when opening an exploration view.
 
 The API runs the local supervisor and worker threads in one process. The worker uses the `AnalysisJobQueue` port, so a distributed queue can replace SQLite-backed scheduling without changing the analyzer. The durable lease is renewed during a scan. A graceful shutdown aborts work, cleans up its directories, and releases interrupted jobs. After a crash, an expired lease requeues the first attempt. A second interruption ends in `WORKER_INTERRUPTED`. Lease tokens prevent an earlier attempt from committing. The worker sweeps abandoned claim directories after recovery. Cancellation records the terminal state before signalling the running attempt and revokes its right to commit.
 
@@ -37,9 +37,9 @@ The API runs the local supervisor and worker threads in one process. The worker 
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | `POST /api/repositories/resolve`                                   | Accepts `{url}` and returns public metadata, the selected SHA, and `selectionId`    |
 | `POST /api/analyses`                                               | Accepts `{selectionId}` and returns a queued or reused job                          |
-| `GET /api/repositories` and `GET /api/repositories/:id`            | List or open repository records                                                     |
+| `GET /api/repositories` and `GET /api/repositories/:id`            | List repositories with latest job and snapshot summaries, or open a specific record |
 | `GET /api/repositories/:id/analyses` and `GET /api/analyses`       | List stored analyses                                                                |
-| `GET /api/analyses/:id`                                            | Read commit metadata and counts                                                     |
+| `GET /api/analyses/:id`                                            | Read commit metadata, dependency and language counts, duration and a cycle preview  |
 | `GET /api/analyses/:id/graph` and `GET /api/analyses/:id/findings` | Read normalized graph data, cycles, and diagnostics                                 |
 | `GET /api/jobs` and `GET /api/jobs/:id`                            | Read recent jobs or current job state                                               |
 | `GET /api/jobs/:id/events`                                         | Stream recorded job updates with Server-Sent Events and replay from `Last-Event-ID` |
@@ -48,6 +48,14 @@ The API runs the local supervisor and worker threads in one process. The worker 
 List endpoints return up to 100 records. State updates and history are persisted. Inspection selections and transient rate-limit backoff live in the API process. The import API accepts loopback hosts and guards browser mutations against cross-site requests. GitHub authentication is outside this milestone.
 
 [GitHub repository archives](https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-tar) · [GitHub branch API](https://docs.github.com/en/rest/branches/branches#get-a-branch) · [GitHub rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) · [Node worker threads](https://nodejs.org/docs/latest-v24.x/api/worker_threads.html)
+
+## Dashboard data and rendering
+
+The repository library uses the latest job and latest completed snapshot for each repository. The overview endpoint counts analyzed files by language and dependency-category relationships in SQLite. Duration is the elapsed time from the successful attempt’s recorded fetching event to snapshot completion. Missing historical timing is displayed as unavailable. These fields are additive and computed from existing persisted data.
+
+Graph and findings requests are deferred until a view needs them. The client builds adjacency, search and directory indexes once per loaded snapshot. The default Cytoscape scene shows up to 24 collapsed directory groups. Expanding groups and increasing the node budget progressively adds files. The explorer and impact views cap the canvas at 180 nodes and 420 links. Search, findings and the file inspector still address the full snapshot. Focus mode shows one to three graph hops and the cycle view shows a recorded strongly connected component. The change-impact view follows all reverse file dependencies, grouping direct and indirect dependents before laying out the capped graph.
+
+A source link uses the recorded file path, commit SHA, and, when available, the line from the analysis edge. The importer’s temporary checkout can be removed after analysis because the inspector reads persisted evidence. Browser history and query parameters preserve the active snapshot, view, file, and cycle. The regular dashboard displays imported analyses from SQLite. Browser and component tests use identified synthetic fixture repositories.
 
 ## Local analysis pipeline
 

@@ -1,32 +1,29 @@
-import {
-  ANALYSES_PATH,
-  JOBS_PATH,
-  REPOSITORIES_PATH,
-  jobPath,
-} from '@repoatlas/shared';
+import {JOBS_PATH, REPOSITORIES_PATH, jobPath} from '@repoatlas/shared';
 import type {
   AnalysisJobRecord,
-  ImportedRepository,
+  LibraryRepository,
   StartAnalysisResult,
-  StoredAnalysis,
 } from '@repoatlas/shared';
-import {lazy, Suspense, useCallback, useEffect, useState} from 'react';
+import {Badge, Button, Card, Input} from '@repoatlas/ui';
+import {ArrowUpRight, GitBranch, GitFork, Plus, Search} from 'lucide-react';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
 import {describeError, postJson, requestJson, terminal} from './import-api.ts';
 import {JobProgress, jobLabels} from './JobProgress.tsx';
 import {RepositoryImport} from './RepositoryImport.tsx';
-import {StoredAnalysisView} from './StoredAnalysisView.tsx';
+import {dateLabel, number} from './presentation.ts';
 
-const GraphPreview = lazy(() => import('./GraphPreview.tsx'));
-
-export function ImportWorkspace() {
-  const [analysisId, setAnalysisId] = useState(() =>
-    new URLSearchParams(window.location.search).get('analysis'),
-  );
+export function ImportWorkspace({onOpen}: {onOpen(id: string): void}) {
+  const [search, setSearch] = useState('');
+  const query = useDeferredValue(search);
   const [catalog, setCatalog] = useState<{
-    repositories: ImportedRepository[];
-    analyses: StoredAnalysis[];
-    jobs: AnalysisJobRecord[];
+    repositories: LibraryRepository[];
   }>();
   const [job, setJob] = useState<AnalysisJobRecord>();
   const [reused, setReused] = useState(false);
@@ -40,13 +37,12 @@ export function ImportWorkspace() {
     const controller = new AbortController();
     const options = {signal: controller.signal};
     void Promise.all([
-      requestJson<ImportedRepository[]>(REPOSITORIES_PATH, options),
-      requestJson<StoredAnalysis[]>(ANALYSES_PATH, options),
+      requestJson<LibraryRepository[]>(REPOSITORIES_PATH, options),
       requestJson<AnalysisJobRecord[]>(JOBS_PATH, options),
     ])
-      .then(([repositories, analyses, jobs]) => {
+      .then(([repositories, jobs]) => {
         if (controller.signal.aborted) return;
-        setCatalog({repositories, analyses, jobs});
+        setCatalog({repositories});
         setCatalogError('');
         setJob(
           (current) => current ?? jobs.find(({state}) => !terminal(state)),
@@ -122,13 +118,6 @@ export function ImportWorkspace() {
     setRefresh((current) => current + 1);
   }
 
-  function open(id: string) {
-    const url = new URL(window.location.href);
-    url.searchParams.set('analysis', id);
-    window.history.replaceState(null, '', url);
-    setAnalysisId(id);
-  }
-
   async function cancel() {
     if (!job) return;
     setCancelling(true);
@@ -144,14 +133,198 @@ export function ImportWorkspace() {
     }
   }
 
-  const repositoryNames = new Map(
-    catalog?.repositories.map(({id, name}) => [id, name]),
+  const active =
+    catalog?.repositories.some(
+      ({latestJob}) => latestJob && !terminal(latestJob.state),
+    ) ?? false;
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setRefresh((value) => value + 1), 4_000);
+    return () => clearInterval(timer);
+  }, [active]);
+  const repositories = useMemo(
+    () =>
+      catalog?.repositories.filter(({name}) =>
+        name.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+    [catalog, query],
   );
-  const selected = catalog?.analyses.find(({id}) => id === analysisId);
+
+  async function showJob(id: string) {
+    try {
+      const record = await requestJson<AnalysisJobRecord>(jobPath(id));
+      selectJob(record);
+    } catch (error) {
+      setJobError(describeError(error));
+    }
+  }
+
   return (
-    <div className="workspace-stack">
-      <div className="import-layout">
-        <div className="workspace-stack">
+    <div className="space-y-5">
+      <header className="analysis-heading">
+        <div>
+          <h1 className="page-title">Repository library</h1>
+          <p className="view-caption">
+            Import a public repository or pick up a saved analysis.
+          </p>
+        </div>
+        <Button
+          type="button"
+          onClick={() => document.getElementById('github-url')?.focus()}
+        >
+          <Plus /> Import repository
+        </Button>
+      </header>
+      <div className="library-layout">
+        <Card
+          aria-labelledby="repositories-heading"
+          className="overflow-hidden"
+        >
+          <div className="library-toolbar">
+            <div className="flex items-center gap-2">
+              <h2 id="repositories-heading" className="panel-title">
+                Repositories
+              </h2>
+              {catalog && (
+                <Badge>{number.format(catalog.repositories.length)}</Badge>
+              )}
+            </div>
+            <label className="relative w-full sm:w-56">
+              <span className="sr-only">Search repositories</span>
+              <Search
+                className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                className="pl-9"
+                placeholder="Search repositories"
+                disabled={!catalog?.repositories.length}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </label>
+          </div>
+          {catalogError && (
+            <div className="p-5" role="alert">
+              <p className="mb-3 text-sm text-rose-300">{catalogError}</p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRefresh((current) => current + 1)}
+              >
+                Reload repositories
+              </Button>
+            </div>
+          )}
+          {!catalog && !catalogError && (
+            <p className="p-6 text-sm text-muted-foreground" aria-live="polite">
+              Loading repositories…
+            </p>
+          )}
+          {catalog?.repositories.length === 0 && (
+            <div className="library-empty">
+              <div className="empty-glyph">
+                <GitFork aria-hidden />
+              </div>
+              <h3>No repositories imported</h3>
+              <p>
+                Check a GitHub URL and start an analysis. Your completed
+                snapshots will appear here.
+              </p>
+            </div>
+          )}
+          {catalog &&
+            catalog.repositories.length > 0 &&
+            repositories?.length === 0 && (
+              <p className="p-6 text-sm text-muted-foreground">
+                No repositories match your search.
+              </p>
+            )}
+          {repositories && repositories.length > 0 && (
+            <ul className="divide-y divide-border">
+              {repositories.map((repository) => {
+                const current =
+                  job?.id === repository.latestJob?.id
+                    ? job
+                    : repository.latestJob;
+                const state =
+                  current?.state ??
+                  (repository.latestAnalysis ? 'completed' : null);
+                const latest = repository.latestAnalysis;
+                return (
+                  <li className="repository-row" key={repository.id}>
+                    <div className="repository-icon">
+                      <GitFork aria-hidden />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="break-all font-medium">
+                        {repository.name}
+                      </h3>
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        {repository.defaultBranch && (
+                          <>
+                            <GitBranch className="size-3.5" aria-hidden />
+                            {repository.defaultBranch}
+                          </>
+                        )}
+                        {latest && (
+                          <>
+                            <span>·</span>
+                            <code>{latest.revision.slice(0, 12)}</code>
+                            <span>·</span>
+                            {number.format(latest.metrics.fileCount)} files
+                          </>
+                        )}
+                      </p>
+                      {latest && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {dateLabel(latest.createdAt)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        tone={
+                          state === 'completed'
+                            ? 'success'
+                            : state === 'failed'
+                              ? 'danger'
+                              : state === 'cancelled' || state === null
+                                ? 'neutral'
+                                : 'accent'
+                        }
+                      >
+                        {state ? jobLabels[state] : 'Awaiting analysis'}
+                      </Badge>
+                      {current && state !== 'completed' && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void showJob(current.id)}
+                        >
+                          View job
+                        </Button>
+                      )}
+                      {latest && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={'Open analysis for ' + repository.name}
+                          onClick={() => onOpen(latest.id)}
+                        >
+                          Open analysis <ArrowUpRight />
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+        <div className="min-w-0 space-y-4">
           <RepositoryImport onStart={start} />
           {job && (
             <JobProgress
@@ -159,104 +332,17 @@ export function ImportWorkspace() {
               reused={reused}
               reconnecting={reconnecting}
               cancelling={cancelling}
-              onOpen={open}
+              onOpen={onOpen}
               onCancel={() => void cancel()}
             />
           )}
           {jobError && (
-            <p className="error-text" role="alert">
+            <p role="alert" className="error-text">
               {jobError}
             </p>
           )}
         </div>
-        <aside
-          className="panel history-panel"
-          aria-labelledby="history-heading"
-        >
-          <h2 id="history-heading">Stored analyses</h2>
-          {catalogError ? (
-            <div>
-              <p className="error-text">{catalogError}</p>
-              <button
-                className="button"
-                onClick={() => setRefresh((current) => current + 1)}
-              >
-                Reload analyses
-              </button>
-            </div>
-          ) : !catalog ? (
-            <p className="muted">Loading analyses…</p>
-          ) : catalog.analyses.length === 0 ? (
-            <p className="muted">Completed analyses will appear here.</p>
-          ) : (
-            <ul className="history-list">
-              {catalog.analyses.map(
-                ({id, repositoryId, branch, revision, metrics}) => (
-                  <li key={id}>
-                    <button
-                      type="button"
-                      className="history-row"
-                      aria-current={id === analysisId ? 'true' : undefined}
-                      onClick={() => open(id)}
-                    >
-                      <strong>
-                        {repositoryNames.get(repositoryId) ?? repositoryId}
-                      </strong>
-                      <span>
-                        {branch} · <code>{revision.slice(0, 12)}</code> ·{' '}
-                        {metrics.fileCount}{' '}
-                        {metrics.fileCount === 1 ? 'file' : 'files'}
-                      </span>
-                    </button>
-                  </li>
-                ),
-              )}
-            </ul>
-          )}
-          {catalog && catalog.jobs.length > 0 && (
-            <details className="history-jobs">
-              <summary>Recent jobs</summary>
-              <ul className="history-list">
-                {catalog.jobs.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className="history-row"
-                      onClick={() => {
-                        selectJob(job?.id === item.id ? job : item);
-                        setRefresh((current) => current + 1);
-                      }}
-                    >
-                      <strong>
-                        {item.source.owner}/{item.source.name}
-                      </strong>
-                      <span>
-                        {jobLabels[item.state]} ·{' '}
-                        <code>{item.source.revision.slice(0, 12)}</code>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </aside>
       </div>
-      {analysisId ? (
-        <StoredAnalysisView
-          key={analysisId}
-          id={analysisId}
-          repositoryName={
-            selected && repositoryNames.get(selected.repositoryId)
-          }
-        />
-      ) : (
-        <Suspense
-          fallback={<p className="graph-loading">Loading example graph…</p>}
-        >
-          <GraphPreview />
-        </Suspense>
-      )}
     </div>
   );
 }

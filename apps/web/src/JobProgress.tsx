@@ -1,3 +1,4 @@
+import {Button, Card} from '@repoatlas/ui';
 import type {AnalysisJobRecord, JobState} from '@repoatlas/shared';
 
 import {terminal} from './import-api.ts';
@@ -39,7 +40,7 @@ export function JobProgress({
   onCancel,
 }: JobProgressProps) {
   return (
-    <section className="panel job-panel" aria-labelledby="job-heading">
+    <Card className="job-panel p-5" aria-labelledby="job-heading">
       <div className="panel-heading">
         <div>
           <h2 id="job-heading">Analysis progress</h2>
@@ -49,14 +50,15 @@ export function JobProgress({
           </p>
         </div>
         {!terminal(job.state) && (
-          <button
-            className="button"
+          <Button
+            variant="outline"
+            size="sm"
             type="button"
             onClick={onCancel}
             disabled={cancelling}
           >
             {cancelling ? 'Cancelling…' : 'Cancel analysis'}
-          </button>
+          </Button>
         )}
       </div>
       <p className="job-state" data-state={job.state} aria-live="polite">
@@ -105,15 +107,11 @@ export function JobProgress({
               A stored analysis already covers this commit.
             </span>
           )}
-          <button
-            className="button primary-button"
-            type="button"
-            onClick={() => onOpen(job.snapshotId!)}
-          >
+          <Button type="button" onClick={() => onOpen(job.snapshotId!)}>
             Open analysis
-          </button>
+          </Button>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

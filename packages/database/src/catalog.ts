@@ -7,7 +7,7 @@ import type {
   CompletedAnalysis,
   StoredAnalysis,
 } from '@repoatlas/core';
-import {and, asc, desc, eq, isNotNull} from 'drizzle-orm';
+import {and, asc, count, desc, eq, gt, isNotNull, sql} from 'drizzle-orm';
 import type {BetterSQLite3Database} from 'drizzle-orm/better-sqlite3';
 
 import {
@@ -15,6 +15,8 @@ import {
   analysisEdges,
   analysisEntities,
   analysisFiles,
+  analysisJobEvents,
+  analysisJobs,
   analysisSnapshots,
   repositories,
 } from './schema.ts';
@@ -193,11 +195,45 @@ export function createCatalog(db: SqliteSession): AnalysisCatalog {
   return {
     async listRepositories() {
       return db
-        .select()
+        .select({
+          repository: repositories,
+          latestSnapshot: analysisSnapshots,
+          latestJob: {
+            id: analysisJobs.id,
+            state: analysisJobs.state,
+            updatedAt: analysisJobs.updatedAt,
+          },
+        })
         .from(repositories)
+        .leftJoin(
+          analysisSnapshots,
+          eq(
+            analysisSnapshots.id,
+            sql`(
+          select a.id from analysis_snapshots a
+          where a.repository_id = ${repositories.id} and a.analyzer_version is not null
+          order by a.created_at desc, a.id limit 1
+        )`,
+          ),
+        )
+        .leftJoin(
+          analysisJobs,
+          eq(
+            analysisJobs.id,
+            sql`(
+          select j.id from analysis_jobs j where j.repository_id = ${repositories.id}
+          order by j.created_at desc, j.id limit 1
+        )`,
+          ),
+        )
         .orderBy(desc(repositories.createdAt), asc(repositories.id))
         .limit(historyLimit)
-        .all();
+        .all()
+        .map(({repository, latestSnapshot, latestJob}) => ({
+          ...repository,
+          latestAnalysis: snapshotView(latestSnapshot ?? undefined) ?? null,
+          latestJob,
+        }));
     },
     async getRepository(id) {
       return db
@@ -221,7 +257,69 @@ export function createCatalog(db: SqliteSession): AnalysisCatalog {
         .flatMap((row) => snapshotView(row) ?? []);
     },
     async getAnalysis(id) {
-      return snapshotView(snapshot(id));
+      const row = snapshot(id);
+      const analysis = snapshotView(row);
+      if (!analysis) return undefined;
+
+      const languages = db
+        .select({language: analysisFiles.language, fileCount: count()})
+        .from(analysisFiles)
+        .where(eq(analysisFiles.analysisId, id))
+        .groupBy(analysisFiles.language)
+        .orderBy(desc(count()), asc(analysisFiles.language))
+        .all();
+      const dependencies = db
+        .select({total: count()})
+        .from(analysisEdges)
+        .where(
+          and(
+            eq(analysisEdges.analysisId, id),
+            eq(analysisEdges.category, 'dependency'),
+          ),
+        )
+        .get();
+      const job = db
+        .select({id: analysisJobs.id, attempts: analysisJobs.attempts})
+        .from(analysisJobs)
+        .where(
+          and(
+            eq(analysisJobs.snapshotId, id),
+            eq(analysisJobs.state, 'completed'),
+            gt(analysisJobs.attempts, 0),
+          ),
+        )
+        .orderBy(asc(analysisJobs.updatedAt), asc(analysisJobs.id))
+        .get();
+      const start = job
+        ? db
+            .select({job: analysisJobEvents.job})
+            .from(analysisJobEvents)
+            .where(
+              and(
+                eq(analysisJobEvents.jobId, job.id),
+                eq(
+                  sql`json_extract(${analysisJobEvents.job}, '$.state')`,
+                  'fetching',
+                ),
+                eq(
+                  sql`json_extract(${analysisJobEvents.job}, '$.attempts')`,
+                  job.attempts,
+                ),
+              ),
+            )
+            .orderBy(asc(analysisJobEvents.sequence))
+            .get()
+        : undefined;
+      const elapsed = start
+        ? Date.parse(analysis.createdAt) - Date.parse(start.job.updatedAt)
+        : NaN;
+      return {
+        ...analysis,
+        durationMs: Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null,
+        dependencyCount: dependencies?.total ?? 0,
+        languages,
+        cyclePreview: row?.cycles?.slice(0, 3) ?? [],
+      };
     },
     async getGraph(id) {
       if (!snapshotView(snapshot(id))) return undefined;

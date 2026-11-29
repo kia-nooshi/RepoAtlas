@@ -110,6 +110,19 @@ describe('SQLite analysis queue and catalog', () => {
         job: {id: first.job.id, snapshotId: id},
       });
       expect(await storage.catalog.getGraph(id)).toEqual(result.graph);
+      expect(await storage.catalog.getAnalysis(id)).toMatchObject({
+        durationMs: 6,
+        dependencyCount: 1,
+        languages: [{language: 'typescript', fileCount: 1}],
+        cyclePreview: result.cycles,
+      });
+      expect(await storage.catalog.listRepositories()).toMatchObject([
+        {
+          id: first.job.repositoryId,
+          latestAnalysis: {id},
+          latestJob: {id: first.job.id, state: 'completed'},
+        },
+      ]);
       expect(await storage.catalog.getFindings(id)).toEqual({
         cycles: result.cycles,
         diagnostics: result.graph.diagnostics,
@@ -130,6 +143,9 @@ describe('SQLite analysis queue and catalog', () => {
           202,
         ),
       ).toMatchObject({reuse: 'none'});
+      expect(await storage.catalog.listRepositories()).toMatchObject([
+        {latestAnalysis: {id}, latestJob: {state: 'queued'}},
+      ]);
     } finally {
       storage.close();
       await rm(root, {recursive: true, force: true});
